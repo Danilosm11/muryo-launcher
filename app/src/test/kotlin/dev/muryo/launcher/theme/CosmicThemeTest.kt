@@ -131,4 +131,13 @@ class CosmicThemeTest {
             assertEquals("caso $i", ImportResult.Invalid, importCosmicTheme(bytes, "x.ron"))
         }
     }
+
+    @Test
+    fun arquivoPodeTrazerVidroEBrilho() {
+        assertEquals(dev.muryo.launcher.settings.Finish(), import(mocha()).finish)
+        fun with(extra: String) = import(mocha().replaceFirst("(", "(\n    muryo: $extra,")).finish
+        assertEquals(dev.muryo.launcher.settings.Finish(0.5f, 0.9f), with("(glass: 0.5, gloss: 0.9)"))
+        assertEquals(dev.muryo.launcher.settings.Finish(1f, 0f), with("(glass: 7, gloss: -2)"))
+        assertEquals(dev.muryo.launcher.settings.Finish(), with("\"nada\""))
+    }
 }

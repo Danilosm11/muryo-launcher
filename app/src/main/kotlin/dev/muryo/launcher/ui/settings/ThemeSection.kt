@@ -135,6 +135,23 @@ fun ThemeSection(
                 onUpdate { all -> all.editActiveTheme { it.copy(borders = it.borders.copy(widthDp = halves(value))) } }
             }
 
+            Heading(stringResource(R.string.finish))
+            Hint(stringResource(R.string.finish_hint))
+            SliderRow(
+                stringResource(R.string.glass), active.finish.glass, 0f..1f,
+                format = { "${(it * 100).roundToInt()}%" },
+                onPreview = { draft = draft.copy(finish = draft.finish.copy(glass = it)) },
+            ) { value ->
+                onUpdate { all -> all.editActiveTheme { it.copy(finish = it.finish.copy(glass = value)) } }
+            }
+            SliderRow(
+                stringResource(R.string.gloss), active.finish.gloss, 0f..1f,
+                format = { "${(it * 100).roundToInt()}%" },
+                onPreview = { draft = draft.copy(finish = draft.finish.copy(gloss = it)) },
+            ) { value ->
+                onUpdate { all -> all.editActiveTheme { it.copy(finish = it.finish.copy(gloss = value)) } }
+            }
+
             Heading(stringResource(R.string.colors))
             for (slot in ColorSlot.entries) {
                 val color = slot.get(active.colors)

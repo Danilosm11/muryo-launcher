@@ -85,6 +85,10 @@ data class ThemeColors(
 @Serializable
 data class Borders(val cornerDp: Float = 14f, val widthDp: Float = 2f)
 
+/** O material dos painéis, de 0 a 1: [glass] deixa ver o wallpaper através deles, e [gloss] põe reflexo e luz. */
+@Serializable
+data class Finish(val glass: Float = 0f, val gloss: Float = 0f)
+
 @Serializable
 data class MuryoTheme(
     val id: String,
@@ -92,6 +96,7 @@ data class MuryoTheme(
     val colors: ThemeColors,
     val borders: Borders,
     val origin: ThemeOrigin,
+    val finish: Finish = Finish(),
 )
 
 @Serializable
@@ -145,8 +150,26 @@ val LightTheme = MuryoTheme(
     origin = ThemeOrigin.BUILT_IN,
 )
 
+/** Céu, água e vidro, como nos programas de 2005 a 2012. */
+val FrutigerAeroTheme = MuryoTheme(
+    id = "frutiger-aero",
+    name = "Frutiger Aero",
+    colors = ThemeColors(
+        background = 0xFFCDEBFA.toInt(),
+        surface = 0xFFE3F6FF.toInt(),
+        surface2 = 0xFF8FD6F5.toInt(),
+        text = 0xFF07364F.toInt(),
+        accent = 0xFF075E94.toInt(),
+        border = 0xFF5DB9E2.toInt(),
+        alert = 0xFFAF2018.toInt(),
+    ),
+    borders = Borders(cornerDp = 22f, widthDp = 1f),
+    origin = ThemeOrigin.BUILT_IN,
+    finish = Finish(glass = 0.35f, gloss = 1f),
+)
+
 /** Os que já vêm no app. */
-val BuiltInThemes = listOf(BuiltInTheme, DarkTheme, LightTheme)
+val BuiltInThemes = listOf(BuiltInTheme, DarkTheme, LightTheme, FrutigerAeroTheme)
 
 /** O que se sabe do wallpaper aplicado pelo Muryo; [id] é o número que o sistema deu a ele. */
 @Serializable
@@ -211,6 +234,7 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
                 cornerDp = theme.borders.cornerDp.coerceIn(CORNER_RANGE),
                 widthDp = theme.borders.widthDp.coerceIn(BORDER_WIDTH_RANGE),
             ),
+            finish = Finish(theme.finish.glass.coerceIn(0f, 1f), theme.finish.gloss.coerceIn(0f, 1f)),
         )
     },
     textScale = textScale.coerceIn(TEXT_SCALE_RANGE),

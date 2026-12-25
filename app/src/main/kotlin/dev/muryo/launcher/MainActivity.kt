@@ -1,5 +1,8 @@
 package dev.muryo.launcher
 
+import dev.muryo.launcher.settings.resetStopwatch
+import dev.muryo.launcher.settings.toggleStopwatch
+import dev.muryo.launcher.settings.styleWidget
 import dev.muryo.launcher.settings.fillFolder
 import dev.muryo.launcher.settings.undoFolder
 import dev.muryo.launcher.settings.startFolder
@@ -135,7 +138,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             // O número de um widget deixa de valer quando o app dele sai e depois de restaurar um backup.
             app.apps.apps.filterNotNull().collect {
-                val saved = app.settingsStore.read()?.home?.widgets.orEmpty().map { it.id }
+                val saved = app.settingsStore.read()?.home?.widgets.orEmpty().filter { it.own == null }.map { it.id }
                 if (saved.isEmpty()) return@collect
                 val known = withContext(Dispatchers.IO) { widgets.known() } ?: return@collect
                 val lost = saved - known
@@ -222,7 +225,7 @@ class MainActivity : ComponentActivity() {
             ShortcutHost(app.apps::shortcuts) { key, id -> if (!app.apps.openShortcut(key, id)) toast(R.string.shortcut_failed) }
         }
         // Quem não usa widgets não paga por eles.
-        val hasWidgets = settings.home.widgets.isNotEmpty()
+        val hasWidgets = settings.home.widgets.any { it.own == null }
         LifecycleStartEffect(hasWidgets) {
             if (hasWidgets) widgets.listen(true)
             onStopOrDispose { if (hasWidgets) widgets.listen(false) }
@@ -307,10 +310,14 @@ class MainActivity : ComponentActivity() {
             HomeEvent.AddWidget -> startActivity(Intent(this, WidgetActivity::class.java))
             is HomeEvent.MoveWidget -> updateHome { it.moveWidget(event.id, event.to) }
             is HomeEvent.ResizeWidget -> updateHome { it.resizeWidget(event.id, event.columns, event.rows) }
+            is HomeEvent.StyleWidget -> updateHome { it.styleWidget(event.id, event.look) }
+            is HomeEvent.ToggleStopwatch -> updateHome { it.toggleStopwatch(event.id, event.now) }
+            is HomeEvent.ResetStopwatch -> updateHome { it.resetStopwatch(event.id) }
             is DrawerFolderEvent -> onDrawerFolder(event)
             is HomeEvent.RemoveWidget -> {
                 updateHome { it.removeWidget(event.id) }
-                widgets.delete(event.id)
+                // Os do Muryo não têm número no Android.
+                if (event.id > 0) widgets.delete(event.id)
             }
         }
     }

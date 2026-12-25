@@ -1,5 +1,7 @@
 package dev.muryo.launcher.ui.settings
 
+import dev.muryo.launcher.ui.themedBackground
+import dev.muryo.launcher.ui.LocalFinish
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,10 +32,10 @@ import dev.muryo.launcher.ui.themedPanel
 /** Uma tela inicial em miniatura com as cores e bordas de [theme]. */
 @Composable
 fun ThemePreview(theme: MuryoTheme, modifier: Modifier = Modifier) {
-    CompositionLocalProvider(LocalColors provides theme.colors, LocalBorders provides theme.borders) {
+    CompositionLocalProvider(LocalColors provides theme.colors, LocalBorders provides theme.borders, LocalFinish provides theme.finish) {
         val colors = theme.colors
         Column(
-            modifier.fillMaxWidth().background(Color(colors.background)).padding(16.dp).clearAndSetSemantics {},
+            modifier.fillMaxWidth().themedBackground().padding(16.dp).clearAndSetSemantics {},
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth().themedPanel().padding(12.dp), Arrangement.SpaceEvenly) {

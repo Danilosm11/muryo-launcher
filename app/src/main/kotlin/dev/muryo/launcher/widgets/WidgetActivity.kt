@@ -1,5 +1,8 @@
 package dev.muryo.launcher.widgets
 
+import dev.muryo.launcher.settings.addOwnWidget
+import dev.muryo.launcher.settings.WidgetLook
+import dev.muryo.launcher.settings.OwnKind
 import dev.muryo.launcher.settings.spaced
 import dev.muryo.launcher.settings.MuryoSettings
 import android.app.Activity
@@ -90,6 +93,9 @@ class WidgetActivity : ComponentActivity() {
     /** O widget em andamento. Sai da memória do Android se a pessoa desistir. */
     private var pending = AppWidgetManager.INVALID_APPWIDGET_ID
 
+    /** Dois toques seguidos não põem dois widgets. */
+    private var adding = false
+
     private val askBind = registerForActivityResult(StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) configure() else giveUp()
     }
@@ -138,8 +144,9 @@ class WidgetActivity : ComponentActivity() {
                         color = ink, style = MaterialTheme.typography.titleLarge,
                     )
                 }
-                if (choices?.isEmpty() == true) Hint(stringResource(R.string.no_widgets))
                 LazyColumn(Modifier.fillMaxSize()) {
+                    item { OwnPicker(::addOwn) }
+                    if (choices?.isEmpty() == true) item { Hint(stringResource(R.string.no_widgets)) }
                     for ((name, group) in choices.orEmpty().groupBy { it.app }) {
                         item { Heading(name) }
                         items(group) { ChoiceRow(it, settings.home) }
@@ -265,6 +272,21 @@ class WidgetActivity : ComponentActivity() {
                 giveUp()
                 toast(if (saved) R.string.widget_no_room else R.string.save_failed)
             }
+        }
+    }
+
+    private fun addOwn(kind: OwnKind, look: WidgetLook) {
+        if (pending != AppWidgetManager.INVALID_APPWIDGET_ID || adding) return
+        adding = true
+        lifecycleScope.launch {
+            var placed = false
+            val saved = app.settingsStore.update { all ->
+                val home = all.home.addOwnWidget(kind, look)
+                placed = home != null
+                if (home != null) all.copy(home = home) else all
+            }
+            adding = false
+            if (saved && placed) finish() else toast(if (saved) R.string.widget_no_room else R.string.save_failed)
         }
     }
 

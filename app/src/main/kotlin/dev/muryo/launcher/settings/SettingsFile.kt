@@ -80,6 +80,6 @@ private fun MuryoSettings.withFonts(ids: Map<String, String>) = copy(
     launcherFontId = ids[launcherFontId],
     clockFontId = ids[clockFontId],
     knownWallpaper = null,
-    // O número de um widget só existe no celular onde ele foi posto.
-    home = home.copy(widgets = emptyList()),
+    // O número de um widget de outro app só existe no celular onde ele foi posto.
+    home = home.copy(widgets = home.widgets.filter { it.own != null }),
 )

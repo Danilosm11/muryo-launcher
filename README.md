@@ -15,13 +15,26 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.5-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.6-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
 Guarde uma cópia dessa pasta: sem ela, não dá para atualizar o app sem desinstalar.
 
 O número no nome do arquivo é a versão, definida no começo de `app/build.gradle.kts`.
+
+## Fazer um tema
+
+Um tema é um arquivo `.ron` do COSMIC. O Muryo lê também um campo só dele, que o COSMIC ignora, com valores de 0 a 1:
+
+```ron
+(
+    // ...o resto do tema do COSMIC...
+    muryo: (glass: 0.35, gloss: 1.0),
+)
+```
+
+`glass` deixa ver o wallpaper através dos painéis; `gloss` põe reflexo e luz neles.
 
 ## Testar
 
@@ -40,12 +53,15 @@ O número no nome do arquivo é a versão, definida no começo de `app/build.gra
 - Toque na pasta para abrir. Toque no alto dela para dar um nome, ou deixe sem nada escrito.
 - Leve um app até a beirada da tela para passar de página. Cabem cinco.
 - Segure um espaço vazio e toque em "Adicionar widget"; segure o widget para mover, mudar o tamanho ou remover.
+- No alto de "Adicionar widget" ficam os do Muryo: relógio, relógio de ponteiros, cronômetro, bateria e data, cada um em
+  seis estilos (do tema, Material, Aero, Neon, Retrô e só letras). Segure um deles para mudar o estilo depois.
+- O tema Frutiger Aero já vem pronto. Em Configurações, Tema e bordas, "Vidro" e "Brilho" fazem o mesmo com qualquer tema.
 - Em Configurações, Ícones, escolha o tamanho, o espaço entre os ícones, o formato deles e a luz ou sombra atrás das letras.
 - Na gaveta também: solte um app em cima de outro para criar uma pasta. Ela fica no alto; a busca acha todos os apps.
 - Mais rápido: toque no + ao lado da busca, ou em "Adicionar apps" com a pasta aberta, e marque todos os apps de uma vez.
 - Para levar um app da gaveta à tela inicial, arraste até o lugar da busca.
 - Segure um app na gaveta para escondê-lo. Para mostrar de novo: Configurações, Gaveta.
-- Em Configurações, "Exportar opções" guarda tudo num arquivo, menos os widgets.
+- Em Configurações, "Exportar opções" guarda tudo num arquivo, menos os widgets de outros apps.
 - Deslize para cima para abrir a gaveta; toque na busca para já digitar.
 - Se o launcher falhar duas vezes ao abrir, ele entra no modo seguro sem apagar as suas opções,
   e fica nele até você tocar em "Usar minhas opções".

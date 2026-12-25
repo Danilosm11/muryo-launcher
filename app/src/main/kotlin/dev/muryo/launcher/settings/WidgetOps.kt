@@ -3,9 +3,12 @@ package dev.muryo.launcher.settings
 import kotlin.math.ceil
 import kotlinx.serialization.Serializable
 
-/** Um widget na tela inicial. [id] é o número que o Android deu a ele; [at] é o lugar do canto de cima, à esquerda. */
+/**
+ * Um widget na tela inicial. [id] é o número que o Android deu a ele; [at] é o lugar do canto de cima, à esquerda.
+ * Com [own], é um dos que o Muryo desenha, e o número é negativo.
+ */
 @Serializable
-data class HomeWidget(val id: Int, val at: Int, val columns: Int, val rows: Int)
+data class HomeWidget(val id: Int, val at: Int, val columns: Int, val rows: Int, val own: OwnWidget? = null)
 
 private val HomeWidget.valid: Boolean
     get() = at in 0 until GRID_SLOTS && columns in 1..GRID_COLUMNS && rows in 1..GRID_ROWS &&

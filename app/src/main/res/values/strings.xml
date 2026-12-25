@@ -70,7 +70,7 @@
     <string name="speed_off">Desligada</string>
     <string name="my_themes">Meus temas</string>
     <string name="import_theme">Importar tema</string>
-    <string name="import_theme_hint">Arquivo .ron do COSMIC</string>
+    <string name="import_theme_hint">Arquivo .ron do COSMIC, com ou sem vidro e brilho</string>
     <string name="theme_invalid">Este arquivo não é um tema do COSMIC.</string>
     <string name="theme_options">Opções de %1$s</string>
     <string name="delete_theme_text">O tema %1$s será apagado de vez.</string>
@@ -140,7 +140,7 @@
     <string name="export_settings">Exportar opções</string>
     <string name="import_settings">Importar opções</string>
     <string name="choose_file">Escolher arquivo</string>
-    <string name="import_settings_text">As opções do arquivo entram no lugar das atuais, com temas, fontes e apps da tela inicial. Os widgets precisam ser postos de novo.</string>
+    <string name="import_settings_text">As opções do arquivo entram no lugar das atuais, com temas, fontes e apps da tela inicial. Os widgets de outros apps precisam ser postos de novo.</string>
     <string name="import_settings_invalid">Este arquivo não é de opções do Muryo</string>
     <string name="import_settings_done">Opções importadas</string>
     <string name="export_done">Opções exportadas</string>
@@ -179,7 +179,7 @@
     <string name="page_of">Página %1$d de %2$d</string>
     <string name="widget">Widget</string>
     <string name="add_widget">Adicionar widget</string>
-    <string name="no_widgets">Nenhum app instalado tem widgets</string>
+    <string name="no_widgets">Nenhum outro app instalado tem widgets</string>
     <string name="widget_size">%1$d × %2$d</string>
     <string name="widget_no_room">Não há espaço para este widget</string>
     <string name="widget_failed">Não foi possível adicionar este widget</string>
@@ -208,4 +208,26 @@
     <string name="shadow_none">Nenhuma</string>
     <string name="shadow_strength">Força</string>
     <string name="shadow_sample">Nome do app</string>
+    <string name="own_widgets">Widgets do Muryo</string>
+    <string name="own_clock">Relógio</string>
+    <string name="own_hands">Relógio de ponteiros</string>
+    <string name="own_stopwatch">Cronômetro</string>
+    <string name="own_battery">Bateria</string>
+    <string name="own_date">Data</string>
+    <string name="widget_look">Estilo</string>
+    <string name="widget_look_change">Mudar o estilo</string>
+    <string name="look_theme">Do tema</string>
+    <string name="look_material">Material</string>
+    <string name="look_aero">Aero</string>
+    <string name="look_neon">Neon</string>
+    <string name="look_retro">Retrô</string>
+    <string name="look_minimal">Só letras</string>
+    <string name="stopwatch_start">Iniciar</string>
+    <string name="stopwatch_pause">Pausar</string>
+    <string name="stopwatch_reset">Zerar</string>
+    <string name="charging">Carregando</string>
+    <string name="finish">Vidro e brilho</string>
+    <string name="finish_hint">O vidro deixa ver o wallpaper através dos painéis. O brilho põe reflexo e luz neles.</string>
+    <string name="glass">Vidro</string>
+    <string name="gloss">Brilho</string>
 </resources>

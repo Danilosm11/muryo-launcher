@@ -1,5 +1,7 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.ui.draw.drawBehind
+import dev.muryo.launcher.settings.Finish
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -50,6 +54,7 @@ import kotlinx.coroutines.delay
 
 val LocalColors = staticCompositionLocalOf { BuiltInTheme.colors }
 val LocalBorders = staticCompositionLocalOf { BuiltInTheme.borders }
+val LocalFinish = staticCompositionLocalOf { BuiltInTheme.finish }
 val LocalMotion = staticCompositionLocalOf { AnimationSpeed.NORMAL }
 val LocalClockFont = staticCompositionLocalOf<FontFamily?> { null }
 
@@ -82,6 +87,7 @@ fun MuryoTheme(
         LocalFolders provides settings.home.folders,
         LocalColors provides theme.colors,
         LocalBorders provides theme.borders,
+        LocalFinish provides theme.finish,
         LocalMotion provides settings.animation,
         LocalClockFont provides (clockFont ?: launcherFont),
         LocalIconChoice provides IconChoice(settings.iconPack, settings.tintIcons, settings.iconShape),
@@ -143,13 +149,25 @@ internal fun folderShape(): Shape {
 @Composable
 fun panelShape() = RoundedCornerShape(LocalBorders.current.cornerDp.dp)
 
-/** Superfície, cantos e borda do tema. */
+/** Superfície, cantos, borda, vidro e brilho do tema. */
 @Composable
 fun Modifier.themedPanel(shape: Shape = panelShape()): Modifier {
     val colors = LocalColors.current
     val width = LocalBorders.current.widthDp
-    val filled = clip(shape).background(Color(colors.surface))
-    return if (width > 0f) filled.border(width.dp, Color(colors.border), shape) else filled
+    val finish = LocalFinish.current
+    val filled = clip(shape).then(
+        if (finish == Finish()) Modifier.background(Color(colors.surface)) else Modifier.drawBehind {
+            val base = Color(colors.surface)
+            // Numa superfície clara, a cor de destaque pura pareceria sujeira.
+            val glow = if (base.luminance() > 0.5f) lerp(Color(colors.accent), Color.White, 0.45f) else Color(colors.accent)
+            drawFinish(base, glow, finish, below = lerp(base, Color(colors.surface2), finish.gloss))
+        },
+    )
+    return when {
+        width <= 0f -> filled
+        finish.gloss > 0f -> filled.border(width.dp, finishBorder(Color(colors.border), finish), shape)
+        else -> filled.border(width.dp, Color(colors.border), shape)
+    }
 }
 
 @Composable

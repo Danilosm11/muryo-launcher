@@ -1,11 +1,8 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.WidgetLook
 import dev.muryo.launcher.settings.spaced
 import androidx.compose.foundation.layout.width
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,7 +42,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -76,9 +72,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.R
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
@@ -97,10 +90,8 @@ import dev.muryo.launcher.settings.folderId
 import dev.muryo.launcher.settings.folderKey
 import dev.muryo.launcher.settings.pages
 import dev.muryo.launcher.settings.visible
-import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -126,6 +117,11 @@ sealed interface HomeEvent {
     data class MoveWidget(val id: Int, val to: Int) : HomeEvent
     data class ResizeWidget(val id: Int, val columns: Int, val rows: Int) : HomeEvent
     data class RemoveWidget(val id: Int) : HomeEvent
+    data class StyleWidget(val id: Int, val look: WidgetLook) : HomeEvent
+
+    /** [now] é a hora do toque, para o tempo sair certo mesmo se demorar a gravar. */
+    data class ToggleStopwatch(val id: Int, val now: Long) : HomeEvent
+    data class ResetStopwatch(val id: Int) : HomeEvent
     data class OpenFolder(val id: String, val from: Rect? = null) : HomeEvent
     data class AskFolderName(val id: String) : HomeEvent
     data class RenameFolder(val id: String, val name: String) : HomeEvent
@@ -526,26 +522,7 @@ private val dateFormat = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Locale.f
 @Composable
 private fun Clock() {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val now by produceState(LocalDateTime.now(), lifecycle) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) { value = LocalDateTime.now() }
-        }
-        val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
-            addAction(Intent.ACTION_TIME_CHANGED)
-            addAction(Intent.ACTION_TIMEZONE_CHANGED)
-        }
-        // Fora da tela, acordar a cada minuto só gastaria bateria.
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            value = LocalDateTime.now()
-            try {
-                awaitCancellation()
-            } finally {
-                context.unregisterReceiver(receiver)
-            }
-        }
-    }
+    val now by rememberNow()
     val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
     val ink = LocalWallpaperInk.current
     val font = LocalClockFont.current

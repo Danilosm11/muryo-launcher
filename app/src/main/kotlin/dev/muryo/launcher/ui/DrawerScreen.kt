@@ -278,7 +278,7 @@ fun DrawerScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color(LocalColors.current.background))
+                .themedBackground()
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .imePadding()
                 .padding(horizontal = SIDE.dp, vertical = 12.dp),

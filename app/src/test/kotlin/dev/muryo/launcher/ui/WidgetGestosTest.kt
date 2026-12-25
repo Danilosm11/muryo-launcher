@@ -1,5 +1,9 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import android.appwidget.AppWidgetHostView
 import android.content.Context
 import android.widget.ArrayAdapter
@@ -139,5 +143,60 @@ class WidgetGestosTest {
         // Ocupa a página inteira: só dá para ir à página seguinte.
         assertEquals(0, count("Mover para a direita") + count("Mover para baixo") + count("Mais largo") + count("Mover para a página anterior"))
         assertEquals(1, count("Mover para a página seguinte"))
+    }
+
+    private var own by androidx.compose.runtime.mutableStateOf(HomeSettings(clockEnabled = false))
+
+    private fun showOwn(kind: OwnKind) {
+        own = own.addOwnWidget(kind, WidgetLook.THEME)!!
+        rule.setContent {
+            CompositionLocalProvider(LocalHomeDrag provides drag) {
+                val settings = MuryoSettings(home = own)
+                MuryoTheme(settings, null, null) {
+                    DragLayer(drag, 48, onStart = {}, onEvent = { events += it }) {
+                        Box(Modifier.fillMaxSize().testTag("tela")) { HomeScreen(settings, emptyMap(), { events += it }) }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test fun cronometroIniciaPausaEZera() {
+        showOwn(OwnKind.STOPWATCH)
+        rule.onNodeWithContentDescription("Iniciar").performClick()
+        val toggle = events.single() as HomeEvent.ToggleStopwatch
+        assertEquals(-2, toggle.id)
+        own = own.toggleStopwatch(-2, toggle.now)
+        rule.onNodeWithContentDescription("Pausar").performClick()
+        rule.onNodeWithContentDescription("Zerar").performClick()
+        assertEquals(HomeEvent.ResetStopwatch(-2), events.last())
+        assertEquals(3, events.size)
+    }
+
+    @Test fun mudaOEstiloPeloMenu() {
+        showOwn(OwnKind.CLOCK)
+        val at = rule.onNodeWithTag("widget--2").fetchSemanticsNode().boundsInRoot.center
+        touch { down(at); advanceEventTime(700); move() }
+        touch { up() }
+        rule.onNodeWithText("Mudar o estilo").performClick()
+        rule.onNodeWithText("Aero").performClick()
+        assertEquals(listOf<HomeEvent>(HomeEvent.StyleWidget(-2, WidgetLook.AERO)), events)
+    }
+
+    @Test fun segurarNoBotaoDoCronometroNaoInicia() {
+        showOwn(OwnKind.STOPWATCH)
+        val at = rule.onNodeWithContentDescription("Iniciar").fetchSemanticsNode().boundsInRoot.center
+        touch { down(at); advanceEventTime(700); move() }
+        touch { up() }
+        assertEquals(emptyList<HomeEvent>(), events)
+    }
+
+    @Test fun lerABateria() {
+        fun intent(level: Int, scale: Int, plugged: Int) = android.content.Intent().putExtra("level", level).putExtra("scale", scale).putExtra("plugged", plugged)
+        assertEquals(Battery(43, false), readBattery(intent(43, 100, 0)))
+        assertEquals(Battery(50, true), readBattery(intent(100, 200, 2)))
+        assertEquals(null, readBattery(intent(-1, 100, 0)))
+        assertEquals(null, readBattery(null))
     }
 }

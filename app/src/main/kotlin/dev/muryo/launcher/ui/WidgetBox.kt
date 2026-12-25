@@ -1,5 +1,11 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
+import dev.muryo.launcher.settings.WidgetLook
+import dev.muryo.launcher.ui.settings.RadioRow
+import dev.muryo.launcher.ui.settings.ThemedDialog
 import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -41,7 +47,7 @@ import dev.muryo.launcher.widgets.Widgets
 
 val LocalWidgets = staticCompositionLocalOf<Widgets?> { null }
 
-/** Um widget de outro app. Tocar é com ele; segurar abre o menu, e segurar e mover arrasta. */
+/** Um widget, de outro app ou do Muryo. Tocar é com ele; segurar abre o menu, e segurar e mover arrasta. */
 @Composable
 internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEvent) -> Unit, modifier: Modifier) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
@@ -49,8 +55,10 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEve
     val haptic = LocalHapticFeedback.current
     val options = stringResource(R.string.widget_options)
     val widgets = LocalWidgets.current
-    val view = remember(widgets, widget.id) { widgets?.view(widget.id) }
-    val name = remember(view) { widgets?.name(widget.id) } ?: stringResource(R.string.widget)
+    val own = widget.own
+    val view = remember(widgets, widget.id) { if (own == null) widgets?.view(widget.id) else null }
+    var styling by remember(LocalHomePresses.current) { mutableStateOf(false) }
+    val name = own?.let { stringResource(it.kind.title) } ?: remember(view) { widgets?.name(widget.id) } ?: stringResource(R.string.widget)
     val held by rememberUpdatedState {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         menu = true
@@ -85,12 +93,20 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEve
                 }
             },
     ) {
-        WidgetContent(view)
+        if (own == null) {
+            WidgetContent(view)
+        } else {
+            OwnWidgetView(
+                own, onToggle = { onEvent(HomeEvent.ToggleStopwatch(widget.id, System.currentTimeMillis())) },
+                onReset = { onEvent(HomeEvent.ResetStopwatch(widget.id)) },
+            )
+        }
         ItemMenu(
             open = menu,
             onDismiss = { menu = false },
             items = buildList {
                 add(MenuItem(stringResource(R.string.slot_remove)) { onEvent(HomeEvent.RemoveWidget(widget.id)) })
+                if (own != null) add(MenuItem(stringResource(R.string.widget_look_change)) { styling = true })
                 @Composable
                 fun size(label: Int, columns: Int, rows: Int) {
                     if (home.resizeWidget(widget.id, columns, rows) != home) add(MenuItem(stringResource(label)) { onEvent(HomeEvent.ResizeWidget(widget.id, columns, rows)) })
@@ -113,6 +129,16 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEve
                 move(R.string.slot_page_after, pages = 1)
             },
         )
+        // O estilo muda na hora, atrás da janela.
+        if (styling && own != null) {
+            ThemedDialog(stringResource(R.string.widget_look), stringResource(R.string.ok), { styling = false }, { styling = false }, cancel = false) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (look in WidgetLook.entries) {
+                        RadioRow(stringResource(look.title), look == own.look) { onEvent(HomeEvent.StyleWidget(widget.id, look)) }
+                    }
+                }
+            }
+        }
     }
 }
 

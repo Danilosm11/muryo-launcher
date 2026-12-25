@@ -1,5 +1,6 @@
 package dev.muryo.launcher.theme
 
+import dev.muryo.launcher.settings.Finish
 import dev.muryo.launcher.settings.BORDER_WIDTH_RANGE
 import dev.muryo.launcher.settings.Borders
 import dev.muryo.launcher.settings.CORNER_RANGE
@@ -59,10 +60,14 @@ private fun convert(root: Ron, fileName: String): MuryoTheme? {
         widthDp = (fields["active_hint"].toNumber() ?: default.widthDp).coerceIn(BORDER_WIDTH_RANGE),
     )
 
+    // Campo só do Muryo, que o COSMIC ignora: `muryo: (glass: 0.5, gloss: 0.9)`.
+    val extra = (fields["muryo"]?.unwrapped() as? Ron.Struct)?.fields.orEmpty()
+    fun part(field: String) = (extra[field].toNumber()?.takeIf { it.isFinite() } ?: 0f).coerceIn(0f, 1f)
+
     val name = (palette["name"] as? Ron.Str)?.value?.trim().orEmpty()
         .ifEmpty { fileName.substringBeforeLast('.').trim() }
         .ifEmpty { "Tema" }
-    return MuryoTheme(UUID.randomUUID().toString(), name.take(MAX_NAME).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }, colors, borders, ThemeOrigin.IMPORTED)
+    return MuryoTheme(UUID.randomUUID().toString(), name.take(MAX_NAME).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }, colors, borders, ThemeOrigin.IMPORTED, Finish(part("glass"), part("gloss")))
 }
 
 private data class Rgba(val r: Double, val g: Double, val b: Double, val a: Double) {

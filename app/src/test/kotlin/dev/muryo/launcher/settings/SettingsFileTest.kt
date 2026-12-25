@@ -90,4 +90,11 @@ class SettingsFileTest {
         val saved = MuryoSettings(home = HomeSettings().addWidget(7, 2, 2)!!)
         assertEquals(emptyList<HomeWidget>(), readSettings(ByteArrayInputStream(saved.file()), other)!!.home.widgets)
     }
+
+    @Test
+    fun widgetsDoMuryoVaoParaOArquivo() = runTest {
+        val saved = MuryoSettings(home = HomeSettings().addWidget(7, 2, 2)!!.addOwnWidget(OwnKind.BATTERY, WidgetLook.AERO)!!)
+        val read = readSettings(ByteArrayInputStream(saved.file()), other)!!.home.widgets
+        assertEquals(listOf(OwnWidget(OwnKind.BATTERY, WidgetLook.AERO)), read.map { it.own })
+    }
 }
