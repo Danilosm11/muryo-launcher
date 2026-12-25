@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import dev.muryo.launcher.settings.ClockColor
+import dev.muryo.launcher.settings.KnownWallpaper
 import dev.muryo.launcher.theme.contrast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -44,6 +45,9 @@ fun darkBarIcons(drawerOpen: Boolean, wallpaperDarkText: Boolean, background: In
 private const val BLACK = 0xFF000000.toInt()
 private const val WHITE = 0xFFFFFFFF.toInt()
 
+/** `null` quando outro app trocou o wallpaper depois do Muryo. */
+fun knownDarkText(known: KnownWallpaper?, currentId: Int): Boolean? = known?.takeIf { it.id == currentId }?.light
+
 /** Contraste mínimo entre a cor principal e o preto para ela contar como clara. */
 private const val LIGHT_WALLPAPER = 10.0
 
@@ -51,9 +55,15 @@ private const val LIGHT_WALLPAPER = 10.0
 fun prefersDarkText(systemHint: Boolean, primary: Int): Boolean =
     systemHint || contrast(primary, BLACK) >= LIGHT_WALLPAPER
 
+/** [visit] muda a cada volta à tela inicial, quando o wallpaper pode ter sido trocado por fora. */
 @Composable
-fun wallpaperPrefersDarkText(context: Context): State<Boolean> = produceState(false) {
+fun wallpaperPrefersDarkText(context: Context, known: KnownWallpaper?, visit: Int): State<Boolean> = produceState(false, known, visit) {
     val manager = WallpaperManager.getInstance(context)
+    val id = withContext(Dispatchers.IO) { manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }
+    knownDarkText(known, id)?.let {
+        value = it
+        return@produceState
+    }
     fun WallpaperColors?.darkText() = this != null &&
         prefersDarkText(colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0, primaryColor.toArgb())
     val listener = WallpaperManager.OnColorsChangedListener { colors, which ->

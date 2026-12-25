@@ -1,6 +1,7 @@
 package dev.muryo.launcher
 
 import android.app.role.RoleManager
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -72,6 +73,10 @@ import dev.muryo.launcher.ui.settings.IconSection
 import dev.muryo.launcher.ui.settings.Section
 import dev.muryo.launcher.ui.settings.SettingsRoot
 import dev.muryo.launcher.ui.settings.ThemeSection
+import dev.muryo.launcher.ui.settings.WallpaperSection
+import dev.muryo.launcher.wallpaper.WallpaperActivity
+import dev.muryo.launcher.wallpaper.WallpaperPicker
+import dev.muryo.launcher.wallpaper.WallpaperPickers
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
@@ -108,10 +113,13 @@ class SettingsActivity : ComponentActivity() {
     @Composable
     private fun Root() {
         val settings = app.settingsStore.settings.collectAsStateWithLifecycle(null).value ?: return
-        val fonts = loadFonts(app.fonts, settings) ?: return
+        val safeMode by app.safeStart.safeMode.collectAsStateWithLifecycle()
+        // No modo seguro só a aparência muda: as opções na tela são as gravadas.
+        val look = app.shown(settings, safeMode)
+        val fonts = loadFonts(app.fonts, look) ?: return
         val iconVersion by app.iconVersion.collectAsStateWithLifecycle()
         var section by rememberSaveable { mutableStateOf<Section?>(null) }
-        val background = settings.activeTheme.colors.background
+        val background = look.activeTheme.colors.background
         val darkIcons = darkBarIcons(drawerOpen = true, wallpaperDarkText = false, background)
         LaunchedEffect(darkIcons) {
             WindowCompat.getInsetsController(window, window.decorView).run {
@@ -122,7 +130,7 @@ class SettingsActivity : ComponentActivity() {
         BackHandler(enabled = section != null) { section = null }
 
         CompositionLocalProvider(LocalIconLoader provides app.iconLoader, LocalIconVersion provides iconVersion) {
-            MuryoTheme(settings, fonts.launcher, fonts.clock) {
+            MuryoTheme(look, fonts.launcher, fonts.clock) {
                 Column(Modifier.fillMaxSize().background(Color(background)).windowInsetsPadding(WindowInsets.safeDrawing)) {
                     Header(stringResource(section?.title ?: R.string.settings)) {
                         if (section != null) section = null else finish()
@@ -151,7 +159,7 @@ class SettingsActivity : ComponentActivity() {
                 when (section) {
                     null -> SettingsRoot(
                         settings, update,
-                        onSection = { if (it == Section.WALLPAPER) toast(R.string.not_yet) else onSection(it) },
+                        onSection = onSection,
                         onMakeDefault = if (isDefault) null else ::makeDefault,
                     )
                     Section.HOME -> HomeSection(settings, update)
@@ -171,7 +179,15 @@ class SettingsActivity : ComponentActivity() {
                         )
                     }
                     Section.ANIMATION -> AnimationSection(settings, update)
-                    Section.THEME, Section.WALLPAPER -> Unit
+                    Section.WALLPAPER -> {
+                        val pickers by produceState<List<WallpaperPicker>?>(null, iconVersion) {
+                            value = WallpaperPickers(this@SettingsActivity).installed()
+                        }
+                        WallpaperSection(settings, update, pickers) {
+                            startActivity(Intent(this@SettingsActivity, WallpaperActivity::class.java))
+                        }
+                    }
+                    Section.THEME -> Unit
                 }
             }
         }

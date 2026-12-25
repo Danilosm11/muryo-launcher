@@ -86,6 +86,10 @@ val BuiltInTheme = MuryoTheme(
     origin = ThemeOrigin.BUILT_IN,
 )
 
+/** O que se sabe do wallpaper aplicado pelo Muryo; [id] é o número que o sistema deu a ele. */
+@Serializable
+data class KnownWallpaper(val id: Int, val light: Boolean)
+
 @Serializable
 data class MuryoSettings(
     val home: HomeSettings = HomeSettings(),
@@ -101,6 +105,7 @@ data class MuryoSettings(
     val clockFontId: String? = null,
     val textScale: Float = 1f,
     val wallpaperPicker: String? = null,
+    val knownWallpaper: KnownWallpaper? = null,
     val animation: AnimationSpeed = AnimationSpeed.NORMAL,
 )
 
@@ -136,7 +141,11 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
     textScale = textScale.coerceIn(TEXT_SCALE_RANGE),
 )
 
-fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts)
+fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts, knownWallpaper = knownWallpaper)
+
+/** O que o modo seguro mostra: tudo no padrão, menos os apps do dock. */
+fun MuryoSettings.safe(): MuryoSettings =
+    MuryoSettings(home = HomeSettings(dockApps = home.dockApps), knownWallpaper = knownWallpaper)
 
 fun MuryoSettings.withPreset(p: LayoutPreset): MuryoSettings {
     val homeSearch = when (p) {

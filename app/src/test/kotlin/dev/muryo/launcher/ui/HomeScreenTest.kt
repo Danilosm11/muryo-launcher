@@ -22,6 +22,7 @@ import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.settings.HomeSettings
+import dev.muryo.launcher.settings.KnownWallpaper
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
@@ -160,6 +161,15 @@ class HomeScreenTest {
         assertEquals(light, clockInk(ClockColor.LIGHT, wallpaperDarkText = true, accent))
         assertEquals(dark, clockInk(ClockColor.DARK, wallpaperDarkText = false, accent))
         assertEquals(Color(accent), clockInk(ClockColor.THEME, wallpaperDarkText = false, accent).color)
+    }
+
+    @Test
+    fun wallpaperAplicadoPeloMuryoDispensaOPalpite() {
+        val known = KnownWallpaper(id = 7, light = true)
+        assertTrue(knownDarkText(known, currentId = 7) == true)
+        // Outro app trocou o wallpaper: o que sabíamos não vale mais.
+        assertEquals(null, knownDarkText(known, currentId = 8))
+        assertEquals(null, knownDarkText(null, currentId = 7))
     }
 
     @Test

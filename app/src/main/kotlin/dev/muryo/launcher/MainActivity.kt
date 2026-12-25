@@ -9,17 +9,25 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.fonts.loadFonts
+import dev.muryo.launcher.safety.HEALTHY_AFTER_MS
 import dev.muryo.launcher.search.SearchIndex
 import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.settings.HomeSettings
@@ -42,9 +50,12 @@ import dev.muryo.launcher.ui.LocalIconLoader
 import dev.muryo.launcher.ui.LocalIconVersion
 import dev.muryo.launcher.ui.LocalWallpaperInk
 import dev.muryo.launcher.ui.MuryoTheme
+import dev.muryo.launcher.ui.SafeModeNotice
 import dev.muryo.launcher.ui.clockInk
 import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.wallpaperPrefersDarkText
+import dev.muryo.launcher.wallpaper.WallpaperActivity
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -52,6 +63,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val app get() = application as MuryoApp
     private val drawer = DrawerState()
+    private var visit by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +74,12 @@ class MainActivity : ComponentActivity() {
             // Vale na primeira abertura e depois de restaurar o padrão.
             app.settingsStore.settings.map { it.home.dockApps == null }.distinctUntilChanged()
                 .collect { empty -> if (empty) fillDock() }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                delay(HEALTHY_AFTER_MS)
+                app.safeStart.markHealthy()
+            }
         }
         setContent { Root() }
     }
@@ -74,6 +92,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        visit++
         app.refreshDay()
     }
 
@@ -90,7 +109,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Root() {
         // Nada é desenhado antes das opções chegarem, para o visual padrão não piscar.
-        val settings = app.settingsStore.settings.collectAsStateWithLifecycle(null).value ?: return
+        val saved = app.settingsStore.settings.collectAsStateWithLifecycle(null).value ?: return
+        val safeMode by app.safeStart.safeMode.collectAsStateWithLifecycle()
+        val settings = remember(saved, safeMode) { app.shown(saved, safeMode) }
         val list by app.apps.apps.collectAsStateWithLifecycle()
         val lastOpened by app.usage.lastOpened.collectAsStateWithLifecycle(emptyMap())
         val iconVersion by app.iconVersion.collectAsStateWithLifecycle()
@@ -106,7 +127,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(settings.iconPack, iconVersion) {
             if (settings.iconPack != null && app.dropMissingPack()) toast(R.string.pack_removed)
         }
-        val wallpaperDarkText by wallpaperPrefersDarkText(this)
+        val wallpaperDarkText by wallpaperPrefersDarkText(this, settings.knownWallpaper, visit)
         val darkText = when (settings.home.clockColor) {
             ClockColor.DARK -> true
             ClockColor.LIGHT -> false
@@ -134,8 +155,15 @@ class MainActivity : ComponentActivity() {
                         onDrag = { drawer.drag(-it / height[0]) },
                         onDragCancel = drawer::settle,
                     )
+                    if (safeMode) {
+                        SafeModeNotice(
+                            onLeave = app.safeStart::leave,
+                            onSettings = { onHomeEvent(HomeEvent.OpenSettings) },
+                            Modifier.align(Alignment.Center).padding(24.dp),
+                        )
+                    }
                     DrawerHost(drawer) {
-                        DrawerScreen(drawer, settings, index, byKey, lastOpened) { onDrawerEvent(it, settings, byKey.keys) }
+                        DrawerScreen(drawer, settings, index, byKey, lastOpened) { onDrawerEvent(it, saved, byKey.keys) }
                     }
                 }
             }
@@ -147,8 +175,7 @@ class MainActivity : ComponentActivity() {
             HomeEvent.OpenDrawer -> drawer.show()
             HomeEvent.OpenSearch -> drawer.show(focusSearch = true)
             HomeEvent.OpenSettings -> startActivity(Intent(this, SettingsActivity::class.java))
-            // Chega na etapa 13.
-            HomeEvent.ChangeWallpaper -> toast(R.string.not_yet)
+            HomeEvent.ChangeWallpaper -> startActivity(Intent(this, WallpaperActivity::class.java))
             is HomeEvent.Launch -> open(event.key)
             is HomeEvent.PickFor -> drawer.show(DrawerMode.Pick(event.ref))
             is HomeEvent.Remove -> updateHome { it.put(event.ref, null) }

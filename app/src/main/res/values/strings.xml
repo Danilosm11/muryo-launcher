@@ -18,7 +18,6 @@
     <string name="replace_which">Qual app substituir?</string>
     <string name="cancel">Cancelar</string>
     <string name="open_failed">Não foi possível abrir este app</string>
-    <string name="not_yet">Ainda não disponível nesta versão</string>
     <string name="pack_removed">O icon pack foi removido</string>
     <string name="back">Voltar</string>
     <string name="ok">OK</string>
@@ -110,4 +109,15 @@
     <string name="font_delete">Apagar %1$s</string>
     <string name="delete_font_text">A fonte %1$s será apagada do launcher.</string>
     <string name="file_failed">Não foi possível ler o arquivo.</string>
+    <string name="wallpaper_app">App para escolher wallpaper</string>
+    <string name="which_wallpaper_app">Qual app usar para escolher wallpapers?</string>
+    <string name="no_wallpaper_apps">Nenhum app de imagens encontrado.</string>
+    <string name="image_failed">Não foi possível usar esta imagem</string>
+    <string name="wallpaper_done">Wallpaper aplicado</string>
+    <string name="frame_hint">Arraste para posicionar e use dois dedos para aproximar.</string>
+    <string name="lock_screen">Bloqueio</string>
+    <string name="both_screens">As duas</string>
+    <string name="safe_mode">O Muryo abriu no modo seguro porque falhou duas vezes. Suas opções continuam guardadas.</string>
+    <string name="safe_mode_leave">Usar minhas opções</string>
+    <string name="safe_mode_settings">Abrir configurações</string>
 </resources>

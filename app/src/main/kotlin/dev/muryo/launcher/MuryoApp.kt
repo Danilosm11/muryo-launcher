@@ -9,7 +9,9 @@ import dev.muryo.launcher.icons.IconLoader
 import dev.muryo.launcher.icons.IconPacks
 import dev.muryo.launcher.icons.SystemAppIcons
 import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.safety.SafeStart
 import dev.muryo.launcher.settings.SettingsStore
+import dev.muryo.launcher.settings.safe
 import dev.muryo.launcher.settings.withoutMissingPack
 import java.io.File
 import java.time.LocalDate
@@ -28,6 +30,9 @@ class MuryoApp : Application() {
 
     val settingsStore by lazy { SettingsStore(File(filesDir, "opcoes.json"), scope) }
     val usage by lazy { UsageStore(File(filesDir, "uso.json"), scope) }
+    lateinit var safeStart: SafeStart
+        private set
+
     val fonts by lazy { FontStore(File(filesDir, "fonts")) }
     val iconPacks by lazy { IconPacks(this) }
     val iconLoader by lazy { IconLoader(iconPacks, SystemAppIcons(this), resources.displayMetrics.density) }
@@ -48,6 +53,14 @@ class MuryoApp : Application() {
             }
         }
     }
+
+    override fun onCreate() {
+        super.onCreate()
+        safeStart = SafeStart(this)
+    }
+
+    /** As opções que valem na tela: as gravadas ou, no modo seguro, as padrão. */
+    fun shown(saved: MuryoSettings, safeMode: Boolean): MuryoSettings = if (safeMode) saved.safe() else saved
 
     fun updateSettings(change: (MuryoSettings) -> MuryoSettings) {
         scope.launch { settingsStore.update(change) }
