@@ -99,7 +99,12 @@ class AppRepository(
         val installed = apps.filterNotNull().first()
         return withContext(Dispatchers.IO) {
             DockRole.entries.map { role ->
-                val packageName = source.defaultPackage(role) ?: return@map null
+                val packageName = try {
+                    source.defaultPackage(role)
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "App padrão não lido: $role", e)
+                    null
+                } ?: return@map null
                 installed.filter { it.key.packageName == packageName }.minByOrNull { it.key.userSerial }?.key
             }
         }

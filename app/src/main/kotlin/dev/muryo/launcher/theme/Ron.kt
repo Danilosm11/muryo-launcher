@@ -160,8 +160,10 @@ private class RonParser(private val text: String) {
 
     private fun rawString(): String {
         pos++
-        val hashes = text.substring(pos).takeWhile { it == '#' }
-        pos += hashes.length + 1
+        val start = pos
+        while (pos < text.length && text[pos] == '#') pos++
+        val hashes = text.substring(start, pos)
+        pos++
         val end = text.indexOf("\"$hashes", pos)
         if (end < 0) fail("texto sem fim")
         return text.substring(pos, end).also { pos = end + 1 + hashes.length }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -61,7 +62,8 @@ class FontStoreTest {
             private var left = 100
             override fun read() = if (left-- > 0) 0 else throw IOException("cabo solto")
         }
-        assertNull(store.import(broken, "x.ttf"))
+        // Falha de leitura não é "fonte inválida": quem chama mostra outro aviso.
+        assertTrue(runCatching { store.import(broken, "x.ttf") }.exceptionOrNull() is IOException)
         assertEquals(emptyList<String>(), files())
     }
 
@@ -91,5 +93,16 @@ class FontStoreTest {
     private class Endless(private val start: ByteArray) : InputStream() {
         private var at = 0
         override fun read() = if (at < start.size) start[at++].toInt() and 0xFF else 0
+    }
+
+    @Test
+    fun limpaArquivosForaDaLista() = runTest {
+        val kept = store.import(ByteArrayInputStream(ttf), "a.ttf")!!
+        val lost = store.import(ByteArrayInputStream(ttf), "b.ttf")!!
+        store.keepOnly(setOf(kept.id), before = 0)
+        assertEquals("os novos ainda podem estar sendo importados", 2, files().size)
+        store.keepOnly(setOf(kept.id), before = Long.MAX_VALUE)
+        assertEquals(listOf(kept.id), files())
+        assertNull(store.family(lost.id))
     }
 }

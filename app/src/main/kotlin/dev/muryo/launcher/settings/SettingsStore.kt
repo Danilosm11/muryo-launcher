@@ -10,8 +10,11 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -34,6 +37,17 @@ class JsonSerializer<T>(private val serializer: KSerializer<T>, override val def
     }
 }
 
+private const val READ_RETRY_MS = 1_000L
+
+/** Um arquivo que não abre não pode derrubar o launcher: vale [default], sem gravar nada, e a leitura é tentada de novo. */
+internal fun <T> Flow<T>.orWhileUnreadable(default: T): Flow<T> = retryWhen { cause, attempt ->
+    if (cause !is IOException) return@retryWhen false
+    Log.w("Muryo", "Arquivo não lido", cause)
+    if (attempt == 0L) emit(default)
+    delay(READ_RETRY_MS * (attempt + 1).coerceAtMost(30))
+    true
+}
+
 class SettingsStore(file: File, scope: CoroutineScope) {
     private val store = DataStoreFactory.create(
         serializer = JsonSerializer(MuryoSettings.serializer(), MuryoSettings()),
@@ -42,7 +56,15 @@ class SettingsStore(file: File, scope: CoroutineScope) {
         produceFile = { file },
     )
 
-    val settings: Flow<MuryoSettings> = store.data.map { it.sanitized() }
+    val settings: Flow<MuryoSettings> = store.data.orWhileUnreadable(MuryoSettings()).map { it.sanitized() }
+
+    /** `null` se o arquivo não puder ser lido agora. */
+    suspend fun read(): MuryoSettings? = try {
+        store.data.first().sanitized()
+    } catch (e: IOException) {
+        Log.w("Muryo", "Opções não lidas", e)
+        null
+    }
 
     /** Devolve `false` se não deu para gravar, como com o armazenamento cheio. */
     suspend fun update(f: (MuryoSettings) -> MuryoSettings): Boolean = try {

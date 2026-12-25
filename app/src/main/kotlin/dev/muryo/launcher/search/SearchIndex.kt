@@ -7,11 +7,11 @@ import java.util.Locale
 
 data class AppEntry(val key: AppKey, val label: String)
 
-private val marks = Regex("\\p{M}+")
+private val marks = Regex("[\\p{M}\\p{Cf}]+")
 
-/** Texto sem acentos, em minúsculas e sem espaços nas pontas. */
+/** Texto sem acentos nem marcas invisíveis, em minúsculas e sem espaços nas pontas. */
 fun normalize(s: String): String =
-    Normalizer.normalize(s, Normalizer.Form.NFD).replace(marks, "").lowercase(Locale.ROOT).trim()
+    Normalizer.normalize(s, Normalizer.Form.NFD).replace(marks, "").lowercase(Locale.ROOT).replace('ı', 'i').trim()
 
 fun sortApps(apps: List<AppEntry>): List<AppEntry> {
     val collator = Collator.getInstance(Locale.forLanguageTag("pt-BR")).apply { strength = Collator.PRIMARY }
@@ -36,7 +36,9 @@ class SearchIndex(private val sortedApps: List<AppEntry>) {
 
     fun query(text: String, lastOpened: Map<AppKey, Long>): List<AppEntry> {
         val wanted = normalize(text)
-        if (wanted.isEmpty()) return sortedApps
+        if (text.isBlank()) return sortedApps
+        // Só sinais invisíveis: é uma busca, mas não acha nada.
+        if (wanted.isEmpty()) return emptyList()
         // Uma lista por tipo de encontro, do melhor para o pior.
         val ranked = List(3) { mutableListOf<AppEntry>() }
         for (item in prepared) rank(item.text, wanted)?.let { ranked[it] += item.app }

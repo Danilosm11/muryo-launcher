@@ -23,22 +23,24 @@ private const val OPENTYPE = 0x4F54544F // "OTTO"
 class FontStore(private val dir: File) {
     private val loaded = ConcurrentHashMap<String, FontFamily>()
 
-    /** `null` se o arquivo não for uma fonte que o Android consiga usar. */
+    /** `null` se o arquivo não for uma fonte que o Android consiga usar; [IOException] se não der para copiar. */
     suspend fun import(input: InputStream, fileName: String): ImportedFont? = withContext(Dispatchers.IO) {
         dir.mkdirs()
         val id = UUID.randomUUID().toString()
         val file = File(dir, id)
-        val valid = try {
-            copyLimited(input, file) && hasWholeTables(file) && opens(file)
-        } catch (e: IOException) {
-            Log.w("Muryo", "Fonte não importada", e)
-            false
+        var valid = false
+        try {
+            valid = copyLimited(input, file) && hasWholeTables(file) && opens(file)
+        } finally {
+            // Qualquer saída que não seja uma fonte pronta apaga a cópia.
+            if (!valid) file.delete()
         }
-        if (!valid) {
-            file.delete()
-            return@withContext null
-        }
-        ImportedFont(id, fileName.substringBeforeLast('.').trim().ifEmpty { fileName })
+        if (valid) ImportedFont(id, fileName.substringBeforeLast('.').trim().ifEmpty { fileName }) else null
+    }
+
+    /** Apaga cópias que ficaram fora da lista de fontes, se forem anteriores a [before]. */
+    suspend fun keepOnly(ids: Set<String>, before: Long) = withContext(Dispatchers.IO) {
+        dir.listFiles().orEmpty().filter { it.name !in ids && it.lastModified() < before }.forEach { it.delete() }
     }
 
     suspend fun family(id: String): FontFamily? {
@@ -101,8 +103,14 @@ class FontStore(private val dir: File) {
         true
     }
 
-    private fun opens(file: File): Boolean {
-        Font.Builder(file).build() // lança IOException se não abrir
-        return true
+    private fun opens(file: File): Boolean = try {
+        Font.Builder(file).build()
+        true
+    } catch (e: IOException) {
+        Log.w("Muryo", "Fonte não aberta", e)
+        false
+    } catch (e: IllegalArgumentException) {
+        Log.w("Muryo", "Fonte estragada", e)
+        false
     }
 }

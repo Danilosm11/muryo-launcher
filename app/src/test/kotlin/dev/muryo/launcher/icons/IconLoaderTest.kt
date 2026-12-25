@@ -55,7 +55,7 @@ class IconLoaderTest {
     }
 
     private fun loader(packs: PackSource = FakePacks(emptyMap()), original: Drawable = ColorDrawable(Color.GREEN), day: () -> Int = { 7 }) =
-        IconLoader(packs, icons(original), density = 1f, dayOfMonth = day)
+        IconLoader(packs, icons(original), density = { 1f }, dayOfMonth = day)
 
     private fun ImageBitmap.at(x: Int, y: Int) = asAndroidBitmap().getPixel(x, y)
 

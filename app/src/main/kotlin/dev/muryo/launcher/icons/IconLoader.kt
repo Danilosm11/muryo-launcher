@@ -9,6 +9,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
+import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -59,7 +60,7 @@ private const val TONE_FLOOR = 0.35f
 class IconLoader(
     private val packs: PackSource,
     private val icons: AppIcons,
-    private val density: Float,
+    private val density: () -> Float,
     private val dayOfMonth: () -> Int = { LocalDate.now().dayOfMonth },
 ) {
     // O estilo faz parte da chave: uma leitura atrasada de outro pack nunca aparece no lugar errado.
@@ -97,22 +98,25 @@ class IconLoader(
                 f.calendars[key.component()]?.let { packs.drawable(style.pack, it + day) }
                     ?: f.icons[key.component()]?.let { packs.drawable(style.pack, it) }
             }
-            val bitmap = icons.badge(key, render(key, style, packSelected = filter != null, fromPack))
+            val bitmap = draw(key, style, packSelected = filter != null, fromPack)
             // Envia à placa de vídeo aqui, e não no quadro em que o ícone aparece.
             bitmap.prepareToDraw()
             bitmap.asImageBitmap().also {
-                if (started == generation.get()) cache.put(CacheKey(key, style, filter.dayFor(key, day)), it)
+                val cacheKey = CacheKey(key, style, filter.dayFor(key, day))
+                synchronized(generation) { if (started == generation.get()) cache.put(cacheKey, it) }
             }
         }
     }
 
     /** Esquece os ícones de um app ou de um pack que mudou. */
     fun invalidate(packageName: String) {
-        generation.incrementAndGet()
-        if (loadedPack?.packageName == packageName) loadedPack = null
-        cache.snapshot().keys
-            .filter { it.app.packageName == packageName || it.style.pack == packageName }
-            .forEach { cache.remove(it) }
+        synchronized(generation) {
+            generation.incrementAndGet()
+            if (loadedPack?.packageName == packageName) loadedPack = null
+            cache.snapshot().keys
+                .filter { it.app.packageName == packageName || it.style.pack == packageName }
+                .forEach { cache.remove(it) }
+        }
     }
 
     private suspend fun filterFor(packageName: String): AppFilter? {
@@ -122,11 +126,25 @@ class IconLoader(
         return lock.withLock {
             loadedPack?.let { if (it.packageName == packageName) return it.filter }
             val started = generation.get()
-            packs.load(packageName).also { if (started == generation.get()) loadedPack = LoadedPack(packageName, it) }
+            packs.load(packageName).also {
+                synchronized(generation) { if (started == generation.get()) loadedPack = LoadedPack(packageName, it) }
+            }
         }
     }
 
     private val locks = HashMap<String, Mutex>()
+
+    /** Um ícone que falha ao desenhar vira o original do app ou, no pior caso, um espaço vazio. */
+    private fun draw(key: AppKey, style: IconStyle, packSelected: Boolean, fromPack: Drawable?): Bitmap {
+        for (source in listOf(fromPack, null).distinct()) {
+            try {
+                return icons.badge(key, render(key, style, packSelected, source))
+            } catch (e: RuntimeException) {
+                Log.w("Muryo", "Ícone não desenhado: ${key.packageName}", e)
+            }
+        }
+        return createBitmap(style.sizePx, style.sizePx)
+    }
 
     private fun render(key: AppKey, style: IconStyle, packSelected: Boolean, fromPack: Drawable?): Bitmap {
         val size = style.sizePx
@@ -166,7 +184,7 @@ class IconLoader(
 
     private fun Canvas.drawSurface(style: IconStyle) {
         val size = style.sizePx.toFloat()
-        val corner = (style.cornerDp * density).coerceAtMost(size / 2)
+        val corner = (style.cornerDp * density()).coerceAtMost(size / 2)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.surface }
         drawRoundRect(0f, 0f, size, size, corner, corner, paint)
     }

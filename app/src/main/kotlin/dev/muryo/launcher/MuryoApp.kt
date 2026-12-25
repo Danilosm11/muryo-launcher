@@ -37,7 +37,7 @@ class MuryoApp : Application() {
 
     val fonts by lazy { FontStore(File(filesDir, "fonts")) }
     val iconPacks by lazy { IconPacks(this) }
-    val iconLoader by lazy { IconLoader(iconPacks, SystemAppIcons(this), resources.displayMetrics.density) }
+    val iconLoader by lazy { IconLoader(iconPacks, SystemAppIcons(this), density = { resources.displayMetrics.density }) }
 
     private val _iconVersion = MutableStateFlow(0)
 
@@ -61,6 +61,12 @@ class MuryoApp : Application() {
         safeStart = SafeStart(this)
         // A lista de apps começa a ser lida antes de a tela existir.
         scope.launch { apps }
+        val started = System.currentTimeMillis()
+        scope.launch {
+            // Só com a lista lida de verdade: sem ela, toda fonte pareceria sobra.
+            val saved = settingsStore.read() ?: return@launch
+            fonts.keepOnly(saved.fonts.mapTo(HashSet()) { it.id }, before = started)
+        }
     }
 
     /** As opções que valem na tela: as gravadas ou, no modo seguro, as padrão. */

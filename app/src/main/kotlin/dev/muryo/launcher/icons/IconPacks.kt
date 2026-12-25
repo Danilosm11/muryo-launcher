@@ -11,6 +11,8 @@ import android.util.Xml
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
 
 data class IconPackInfo(val packageName: String, val label: String)
 
@@ -44,11 +46,22 @@ class IconPacks(context: Context) : PackSource {
                 resources.getXml(id).use(::parseAppFilter)
             } else {
                 resources.assets.open("appfilter.xml").use { input ->
-                    parseAppFilter(Xml.newPullParser().apply { setInput(input, null) })
+                    parseAppFilter(Xml.newPullParser().apply {
+                        // Sem entidades próprias do arquivo: aninhadas, elas esgotariam a memória.
+                        setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+                        setInput(input, null)
+                    })
                 }
             }
         } catch (e: IOException) {
             Log.w("Muryo", "Icon pack sem appfilter: $packageName", e)
+            null
+        } catch (e: XmlPullParserException) {
+            Log.w("Muryo", "Icon pack com lista ilegível: $packageName", e)
+            null
+        } catch (e: RuntimeException) {
+            // O conteúdo é de outro app e pode falhar de qualquer jeito.
+            Log.w("Muryo", "Icon pack com defeito: $packageName", e)
             null
         }
     }
@@ -60,7 +73,12 @@ class IconPacks(context: Context) : PackSource {
         if (id == 0) return null
         return try {
             resources.getDrawable(id, null)
-        } catch (_: Resources.NotFoundException) {
+        } catch (e: RuntimeException) {
+            Log.w("Muryo", "Ícone com defeito: $packageName/$name", e)
+            null
+        } catch (e: OutOfMemoryError) {
+            // Uma imagem absurda no pack; a memória pedida nem chegou a ser usada.
+            Log.w("Muryo", "Ícone grande demais: $packageName/$name", e)
             null
         }
     }

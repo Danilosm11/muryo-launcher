@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.JsonSerializer
+import dev.muryo.launcher.settings.orWhileUnreadable
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ class UsageStore(file: File, scope: CoroutineScope) {
         produceFile = { file },
     )
 
-    val lastOpened: Flow<Map<AppKey, Long>> = store.data.map { list -> list.associate { it.key to it.at } }
+    val lastOpened: Flow<Map<AppKey, Long>> = store.data.orWhileUnreadable(emptyList()).map { list -> list.associate { it.key to it.at } }
 
     suspend fun markOpened(key: AppKey, now: Long) {
         try {

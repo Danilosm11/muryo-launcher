@@ -62,7 +62,7 @@ private fun convert(root: Ron, fileName: String): MuryoTheme? {
     val name = (palette["name"] as? Ron.Str)?.value?.trim().orEmpty()
         .ifEmpty { fileName.substringBeforeLast('.').trim() }
         .ifEmpty { "Tema" }
-    return MuryoTheme(UUID.randomUUID().toString(), name.take(MAX_NAME), colors, borders, ThemeOrigin.IMPORTED)
+    return MuryoTheme(UUID.randomUUID().toString(), name.take(MAX_NAME).let { if (it.last().isHighSurrogate()) it.dropLast(1) else it }, colors, borders, ThemeOrigin.IMPORTED)
 }
 
 private data class Rgba(val r: Double, val g: Double, val b: Double, val a: Double) {

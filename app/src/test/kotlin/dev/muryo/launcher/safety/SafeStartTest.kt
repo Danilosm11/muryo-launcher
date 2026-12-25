@@ -70,4 +70,25 @@ class SafeStartTest {
         assertEquals(MuryoSettings(home = HomeSettings(dockApps = dock)), mine.safe())
         assertEquals(before, mine)
     }
+
+    @Test
+    fun modoSeguroSoSaiQuandoAPessoaPede() {
+        repeat(2) { start(crashed = true) }
+        start(crashed = true).markHealthy()
+        // Dez segundos sem falhar não consertam a opção que derrubava o launcher.
+        val later = start(crashed = false)
+        assertTrue(later.safeMode.value)
+        later.leave()
+        assertFalse(start(crashed = false).safeMode.value)
+    }
+
+    @Test
+    fun falhasSeguidasNoHistoricoTambemAtivam() {
+        // Com o armazenamento cheio a contagem não é gravada; o histórico do Android continua valendo.
+        assertTrue(crashLoop(listOf(Exit(true, 100_000), Exit(true, 70_000)), now = 101_000))
+        assertFalse("falha antiga", crashLoop(listOf(Exit(true, 100_000), Exit(true, 70_000)), now = 900_000))
+        assertFalse("espaçadas", crashLoop(listOf(Exit(true, 900_000), Exit(true, 70_000)), now = 901_000))
+        assertFalse("fechado pelo sistema", crashLoop(listOf(Exit(false, 100_000), Exit(true, 70_000)), now = 101_000))
+        assertFalse(crashLoop(listOf(Exit(true, 100_000)), now = 101_000))
+    }
 }
