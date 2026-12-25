@@ -1,5 +1,6 @@
 package dev.muryo.launcher
 
+import dev.muryo.launcher.settings.fillFolder
 import dev.muryo.launcher.settings.undoFolder
 import dev.muryo.launcher.settings.startFolder
 import dev.muryo.launcher.settings.join
@@ -322,6 +323,8 @@ class MainActivity : ComponentActivity() {
                 drawer = when (event) {
                     is DrawerFolderEvent.Join -> drawer.join(event.key, event.onto, installed, newId())
                     is DrawerFolderEvent.Start -> drawer.startFolder(event.key, installed, newId())
+                    is DrawerFolderEvent.Fill ->
+                        drawer.fillFolder(event.folder ?: newId(), event.name, event.apps, event.listed, installed)
                     is DrawerFolderEvent.TakeOut -> drawer.takeOut(event.folder, event.key)
                     is DrawerFolderEvent.Rename -> drawer.renameFolder(event.folder, event.name)
                     is DrawerFolderEvent.Undo -> drawer.undoFolder(event.folder)

@@ -171,7 +171,7 @@ internal fun FolderPanel(
                 items(inside) { (key, app) -> FolderApp(folder.id, key, app, iconSize, inDrawer, onLaunch) { onTakeOut(key) } }
             }
             if (onAdd != null) TextButton(onAdd, Modifier.align(Alignment.CenterHorizontally)) {
-                Text(stringResource(R.string.add_app), color = Color(colors.accent))
+                Text(stringResource(if (inDrawer) R.string.add_apps else R.string.add_app), color = Color(colors.accent))
             }
         }
     }

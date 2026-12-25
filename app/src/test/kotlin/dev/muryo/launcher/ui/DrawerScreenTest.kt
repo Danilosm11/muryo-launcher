@@ -1,5 +1,10 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import dev.muryo.launcher.apps.AppShortcut
 import dev.muryo.launcher.apps.AppOwner
@@ -450,5 +455,41 @@ class DrawerScreenTest {
             ),
             events,
         )
+    }
+
+    @Test
+    fun criaPastaMarcandoOsApps() {
+        show()
+        rule.onNodeWithContentDescription("Nova pasta").performClick()
+        rule.onNodeWithText("Salvar").assertIsNotEnabled()
+        fun mark(label: String) = rule.onNode(hasTestTag("marcar") and hasText(label)).performClick()
+        mark("Câmera")
+        mark("Calculadora")
+        mark("Zoom")
+        mark("Zoom")
+        rule.onNodeWithText("2 apps marcados").assertExists()
+        rule.onNodeWithContentDescription("Nome da pasta (opcional)").performTextInput("Úteis")
+        rule.onNodeWithText("Salvar").performClick()
+        val fill = events.single() as DrawerFolderEvent.Fill
+        assertEquals(null to "Úteis", fill.folder to fill.name)
+        assertEquals(folder.apps.toSet(), fill.apps.toSet())
+        rule.onNodeWithTag("escolher-apps").assertDoesNotExist()
+    }
+
+    @Test
+    fun adicionaAppsPelaPastaAberta() {
+        settings = settings.copy(drawer = settings.drawer.copy(folders = listOf(folder)))
+        show()
+        rule.onNodeWithTag("pasta-da-gaveta").performClick()
+        rule.onNodeWithText("Adicionar apps").performClick()
+        // Os que já são da pasta vêm marcados.
+        rule.onNode(hasTestTag("marcar") and hasText("Câmera")).assertIsOn()
+        rule.onNodeWithContentDescription("Buscar apps").performTextInput("zoo")
+        rule.onNode(hasTestTag("marcar") and hasText("Câmera")).assertDoesNotExist()
+        rule.onNode(hasTestTag("marcar") and hasText("Zoom")).assertIsOff().performClick()
+        rule.onNodeWithText("Salvar").performClick()
+        val fill = events.single() as DrawerFolderEvent.Fill
+        assertEquals("p", fill.folder)
+        assertEquals(folder.apps.toSet() + entries.first { it.label == "Zoom" }.key, fill.apps.toSet())
     }
 }

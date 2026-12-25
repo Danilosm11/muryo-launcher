@@ -42,4 +42,21 @@ class DrawerOpsTest {
         val bad = DrawerSettings(folders = listOf(Folder("p", "", listOf(a, a, folderKey("z"))), Folder("p", "", listOf(b)), Folder("q", "", listOf(a))))
         assertEquals(listOf(Folder("p", "", listOf(a))), MuryoSettings(drawer = bad).sanitized().drawer.folders)
     }
+
+    @Test
+    fun marcarVariosDeUmaVez() {
+        val new = DrawerSettings().fillFolder("n", " Jogos ", listOf(a, b, c), everyone, everyone)
+        assertEquals(listOf(Folder("n", "Jogos", listOf(a, b, c))), new.folders)
+        // Desmarcar tira; marcar o que estava em outra pasta muda de lugar.
+        assertEquals(listOf(a, d), new.fillFolder("n", "", listOf(a, d), everyone, everyone).folders.single().apps)
+        val two = new.fillFolder("m", "", listOf(c, d), everyone, everyone)
+        assertEquals(listOf(Folder("n", "Jogos", listOf(a, b)), Folder("m", "", listOf(c, d))), two.folders)
+        assertEquals(listOf("m"), two.fillFolder("n", "", emptyList(), everyone, everyone).folders.map { it.id })
+    }
+
+    @Test
+    fun appEscondidoContinuaNaPasta() {
+        val after = pair.fillFolder("p", "", listOf(c), everyone - b, everyone)
+        assertEquals(listOf(b, c), after.folders.single().apps)
+    }
 }

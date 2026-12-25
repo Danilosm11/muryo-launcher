@@ -51,6 +51,8 @@ import kotlinx.coroutines.flow.collectLatest
 sealed interface DrawerFolderEvent : HomeEvent, DrawerEvent {
     data class Join(val key: AppKey, val onto: AppKey) : DrawerFolderEvent
     data class Start(val key: AppKey) : DrawerFolderEvent
+    /** [folder] nulo é uma pasta nova. */
+    data class Fill(val folder: String?, val name: String, val apps: List<AppKey>, val listed: Set<AppKey>) : DrawerFolderEvent
     data class TakeOut(val folder: String, val key: AppKey) : DrawerFolderEvent
     data class Rename(val folder: String, val name: String) : DrawerFolderEvent
     data class Undo(val folder: String) : DrawerFolderEvent
@@ -121,7 +123,7 @@ internal fun ToHomeArea(drag: HomeDrag) {
 }
 
 @Composable
-internal fun DrawerFolderCell(id: String, onOpen: (Rect?) -> Unit, onRename: () -> Unit, onUndo: () -> Unit, content: @Composable () -> Unit) {
+internal fun DrawerFolderCell(id: String, onOpen: (Rect?) -> Unit, onAdd: () -> Unit, onRename: () -> Unit, onUndo: () -> Unit, content: @Composable () -> Unit) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val place = remember { arrayOfNulls<Rect>(1) }
     Box(
@@ -134,6 +136,7 @@ internal fun DrawerFolderCell(id: String, onOpen: (Rect?) -> Unit, onRename: () 
             open = menu,
             onDismiss = { menu = false },
             items = listOf(
+                MenuItem(stringResource(R.string.add_apps), action = onAdd),
                 MenuItem(stringResource(R.string.rename), action = onRename),
                 MenuItem(stringResource(R.string.undo_folder), action = onUndo),
             ),

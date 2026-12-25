@@ -262,6 +262,8 @@ fun DrawerScreen(
     var folderOpen by remember(LocalHomePresses.current, state.visits) { mutableStateOf(false) }
     var naming by remember(LocalHomePresses.current, state.visits) { mutableStateOf<String?>(null) }
     var filing by remember(LocalHomePresses.current, state.visits) { mutableStateOf<AppKey?>(null) }
+    // A pasta que está recebendo apps pela lista; vazio é uma pasta nova.
+    var filling by remember(LocalHomePresses.current, state.visits) { mutableStateOf<String?>(null) }
     val inDrawer = drag?.inDrawer == true
     LaunchedEffect(inDrawer) { if (inDrawer) folderOpen = false }
     val addTo: (Slots, AppKey) -> Unit = { slots, key ->
@@ -288,7 +290,17 @@ fun DrawerScreen(
                     color = Color(LocalColors.current.text), style = MaterialTheme.typography.titleMedium,
                 )
             }
-            val search = @Composable { if (drag != null && inDrawer) ToHomeArea(drag) else SearchField(state) { if (state.query.isNotBlank()) results.firstOrNull()?.let { choose(it.key) } } }
+            val search = @Composable {
+                if (drag != null && inDrawer) {
+                    ToHomeArea(drag)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SearchField(state, Modifier.weight(1f)) { if (state.query.isNotBlank()) results.firstOrNull()?.let { choose(it.key) } }
+                        // No modo seguro as pastas não aparecem.
+                        if (mode is DrawerMode.Browse && rowAvailable) NewFolderButton { filling = "" }
+                    }
+                }
+            }
             if (drawer.search == SearchPlace.TOP) search()
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (results.isEmpty() && (state.query.isNotBlank() || hidden.isNotEmpty())) {
@@ -306,7 +318,7 @@ fun DrawerScreen(
                                     folderShown = HomeEvent.OpenFolder(folder, it)
                                     folderOpen = true
                                 },
-                                onRename = { naming = folder }, onUndo = { onEvent(DrawerFolderEvent.Undo(folder)) }, content,
+                                onAdd = { filling = folder }, onRename = { naming = folder }, onUndo = { onEvent(DrawerFolderEvent.Undo(folder)) }, content,
                             )
                         } else {
                             AppCell(key, browse = mode is DrawerMode.Browse, rowAvailable, grouped, choose, addTo, { filing = it }, onEvent, content)
@@ -325,13 +337,23 @@ fun DrawerScreen(
                     choose(it)
                 },
                 onTakeOut = { onEvent(DrawerFolderEvent.TakeOut(folder.id, it)) },
-                onAdd = null,
+                onAdd = { filling = folder.id },
                 onRename = { naming = folder.id },
                 open = folderOpen,
                 origin = folderShown?.from,
                 onClosed = { folderShown = null },
                 inDrawer = true,
             )
+        }
+        filling?.let { id ->
+            val folder = folders.firstOrNull { it.id == id }
+            // A pasta pode ter sumido, se os apps dela foram desinstalados.
+            if (folder != null || id.isEmpty()) {
+                FolderAppsScreen(folder, index, allHidden, onDismiss = { filling = null }) { name, chosen, listed ->
+                    filling = null
+                    onEvent(DrawerFolderEvent.Fill(folder?.id, name, chosen, listed))
+                }
+            }
         }
         naming?.let { id -> folders.firstOrNull { it.id == id } }?.let { folder ->
             FolderNameDialog(folder, onDismiss = { naming = null }) {
@@ -515,7 +537,7 @@ private fun ListItem(app: AppEntry, drawer: DrawerSettings, gap: Float) {
 }
 
 @Composable
-private fun SearchField(state: DrawerState, onGo: () -> Unit) {
+private fun SearchField(state: DrawerState, modifier: Modifier, onGo: () -> Unit) {
     val colors = LocalColors.current
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -534,7 +556,7 @@ private fun SearchField(state: DrawerState, onGo: () -> Unit) {
             state.query = it
         },
         // Fechada, a gaveta continua montada: sem isto, uma tecla física levaria o foco e o teclado para ela.
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).focusProperties { canFocus = state.open },
+        modifier = modifier.focusRequester(focus).focusProperties { canFocus = state.open },
         singleLine = true,
         textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge).copy(color = Color(colors.text)),
         cursorBrush = SolidColor(Color(colors.accent)),

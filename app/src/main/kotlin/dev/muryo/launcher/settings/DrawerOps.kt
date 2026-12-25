@@ -23,6 +23,20 @@ fun DrawerSettings.join(key: AppKey, onto: AppKey, installed: Set<AppKey>, newId
 fun DrawerSettings.startFolder(key: AppKey, installed: Set<AppKey>, newId: String): DrawerSettings =
     without(key, installed).let { it.copy(folders = it.folders + Folder(newId, "", listOf(key))) }
 
+/**
+ * A pasta [id] passa a ter [chosen]; se ela não existe, nasce com [name]. Só muda o que estava em [listed], a lista mostrada:
+ * um app escondido que já era da pasta continua nela. Sem nenhum app, a pasta some.
+ */
+fun DrawerSettings.fillFolder(id: String, name: String, chosen: List<AppKey>, listed: Set<AppKey>, installed: Set<AppKey>): DrawerSettings {
+    val old = folders.firstOrNull { it.id == id }
+    val kept = old?.apps.orEmpty().filter { key -> installed.current(key).let { it in chosen || it !in listed } }
+    val now = kept.mapTo(HashSet()) { installed.current(it) }
+    val whole = Folder(id, old?.name ?: name.trim(), kept + chosen.filter { it !in now })
+    val rest = chosen.fold(this) { all, key -> all.without(key, installed, except = id) }
+    val spread = if (old != null) rest.folders.map { if (it.id == id) whole else it } else rest.folders + whole
+    return rest.copy(folders = spread.filter { it.apps.isNotEmpty() })
+}
+
 fun DrawerSettings.takeOut(id: String, key: AppKey): DrawerSettings = copy(
     folders = folders.mapNotNull { folder ->
         if (folder.id != id) folder else folder.copy(apps = folder.apps - key).takeIf { it.apps.size > 1 }
