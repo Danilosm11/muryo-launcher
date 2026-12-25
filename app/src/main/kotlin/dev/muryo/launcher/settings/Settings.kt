@@ -1,0 +1,155 @@
+package dev.muryo.launcher.settings
+
+import kotlinx.serialization.Serializable
+
+/** Identifica um app: o mesmo pacote pode existir em mais de um perfil. */
+@Serializable
+data class AppKey(val packageName: String, val activity: String, val userSerial: Long)
+
+enum class SearchPlace { BOTTOM, TOP, HIDDEN }
+
+enum class DrawerLayout { GRID, LIST }
+
+enum class AnimationSpeed(val factor: Float) { NORMAL(1f), FAST(0.5f), OFF(0f) }
+
+enum class ThemeOrigin { BUILT_IN, IMPORTED, EDITED }
+
+enum class LayoutPreset { A, B, C }
+
+const val ROW_SLOTS = 4
+
+@Serializable
+data class HomeSettings(
+    val search: SearchPlace = SearchPlace.BOTTOM,
+    val dockEnabled: Boolean = true,
+    val dockCount: Int = 4,
+    /** `null` até a primeira abertura, quando o dock recebe os apps padrão. */
+    val dockApps: List<AppKey?>? = null,
+    val rowEnabled: Boolean = false,
+    val rowApps: List<AppKey?> = List(ROW_SLOTS) { null },
+    val clockEnabled: Boolean = true,
+)
+
+@Serializable
+data class DrawerSettings(
+    val layout: DrawerLayout = DrawerLayout.GRID,
+    val search: SearchPlace = SearchPlace.BOTTOM,
+    val columns: Int = 4,
+    val iconSizeDp: Int = 48,
+    val showLabels: Boolean = true,
+)
+
+/** Cores em ARGB. */
+@Serializable
+data class ThemeColors(
+    val background: Int,
+    val surface: Int,
+    val surface2: Int,
+    val text: Int,
+    val accent: Int,
+    val border: Int,
+    val alert: Int,
+)
+
+@Serializable
+data class Borders(val cornerDp: Float = 14f, val widthDp: Float = 2f)
+
+@Serializable
+data class MuryoTheme(
+    val id: String,
+    val name: String,
+    val colors: ThemeColors,
+    val borders: Borders,
+    val origin: ThemeOrigin,
+)
+
+@Serializable
+data class ImportedFont(val id: String, val name: String)
+
+val BuiltInTheme = MuryoTheme(
+    id = "muryo",
+    name = "Muryo",
+    colors = ThemeColors(
+        background = 0xFF14161B.toInt(),
+        surface = 0xFF20242C.toInt(),
+        surface2 = 0xFF2D333E.toInt(),
+        text = 0xFFE8EAED.toInt(),
+        accent = 0xFF7FD1AE.toInt(),
+        border = 0xFF7FD1AE.toInt(),
+        alert = 0xFFF2777A.toInt(),
+    ),
+    borders = Borders(),
+    origin = ThemeOrigin.BUILT_IN,
+)
+
+@Serializable
+data class MuryoSettings(
+    val home: HomeSettings = HomeSettings(),
+    val drawer: DrawerSettings = DrawerSettings(),
+    /** Temas importados e editados. O embutido não entra aqui. */
+    val themes: List<MuryoTheme> = emptyList(),
+    val themeId: String = BuiltInTheme.id,
+    val iconPack: String? = null,
+    val tintIcons: Boolean = false,
+    val fonts: List<ImportedFont> = emptyList(),
+    val launcherFontId: String? = null,
+    /** `null` significa a mesma fonte do launcher. */
+    val clockFontId: String? = null,
+    val textScale: Float = 1f,
+    val wallpaperPicker: String? = null,
+    val animation: AnimationSpeed = AnimationSpeed.NORMAL,
+)
+
+val MuryoSettings.activeTheme: MuryoTheme
+    get() = themes.firstOrNull { it.id == themeId } ?: BuiltInTheme
+
+val DOCK_RANGE = 3..6
+val COLUMN_RANGE = 3..6
+val ICON_SIZE_RANGE = 36..72
+val CORNER_RANGE = 0f..32f
+val BORDER_WIDTH_RANGE = 0f..4f
+val TEXT_SCALE_RANGE = 0.8f..1.4f
+
+fun MuryoSettings.sanitized(): MuryoSettings = copy(
+    home = home.copy(
+        dockCount = home.dockCount.coerceIn(DOCK_RANGE),
+        rowApps = List(ROW_SLOTS) { home.rowApps.getOrNull(it) },
+    ),
+    drawer = drawer.copy(
+        // A gaveta sempre tem busca: só a tela inicial pode escondê-la.
+        search = if (drawer.search == SearchPlace.HIDDEN) SearchPlace.BOTTOM else drawer.search,
+        columns = drawer.columns.coerceIn(COLUMN_RANGE),
+        iconSizeDp = drawer.iconSizeDp.coerceIn(ICON_SIZE_RANGE),
+    ),
+    themes = themes.map { theme ->
+        theme.copy(
+            borders = Borders(
+                cornerDp = theme.borders.cornerDp.coerceIn(CORNER_RANGE),
+                widthDp = theme.borders.widthDp.coerceIn(BORDER_WIDTH_RANGE),
+            ),
+        )
+    },
+    textScale = textScale.coerceIn(TEXT_SCALE_RANGE),
+)
+
+fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts)
+
+fun MuryoSettings.withPreset(p: LayoutPreset): MuryoSettings {
+    val homeSearch = when (p) {
+        LayoutPreset.A -> SearchPlace.BOTTOM
+        LayoutPreset.B -> SearchPlace.TOP
+        LayoutPreset.C -> SearchPlace.HIDDEN
+    }
+    return copy(
+        home = home.copy(
+            search = homeSearch,
+            dockEnabled = true,
+            rowEnabled = p == LayoutPreset.B,
+            clockEnabled = true,
+        ),
+        drawer = drawer.copy(
+            layout = if (p == LayoutPreset.C) DrawerLayout.LIST else DrawerLayout.GRID,
+            search = if (p == LayoutPreset.B) SearchPlace.TOP else SearchPlace.BOTTOM,
+        ),
+    )
+}

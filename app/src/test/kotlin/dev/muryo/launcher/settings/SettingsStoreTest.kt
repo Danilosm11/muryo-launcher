@@ -1,0 +1,58 @@
+package dev.muryo.launcher.settings
+
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class SettingsStoreTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    private fun <T> withStore(file: File, block: suspend (SettingsStore) -> T): T = runBlocking {
+        val job = Job()
+        try {
+            block(SettingsStore(file, CoroutineScope(Dispatchers.IO + job)))
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun gravaELeDeNovo() {
+        val file = File(folder.root, "opcoes.json")
+        withStore(file) { store -> store.update { it.copy(tintIcons = true, iconPack = "com.pack") } }
+        assertEquals(
+            MuryoSettings(tintIcons = true, iconPack = "com.pack"),
+            withStore(file) { it.settings.first() },
+        )
+    }
+
+    @Test
+    fun gravaValoresCorrigidos() {
+        val file = File(folder.root, "opcoes.json")
+        val saved = withStore(file) { store ->
+            store.update { it.copy(textScale = 9f) }
+            store.settings.first()
+        }
+        assertEquals(1.4f, saved.textScale)
+    }
+
+    @Test
+    fun arquivoCorrompidoVoltaAoPadrao() {
+        val file = folder.newFile("opcoes.json").apply { writeText("{{{") }
+        assertEquals(MuryoSettings(), withStore(file) { it.settings.first() })
+    }
+
+    @Test
+    fun campoDesconhecidoEhIgnorado() {
+        val file = folder.newFile("opcoes.json").apply { writeText("""{"futuro":1}""") }
+        assertEquals(MuryoSettings(), withStore(file) { it.settings.first() })
+    }
+}
