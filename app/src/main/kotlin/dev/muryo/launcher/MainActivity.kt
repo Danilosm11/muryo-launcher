@@ -1,27 +1,150 @@
 package dev.muryo.launcher
 
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import dev.muryo.launcher.search.SearchIndex
+import dev.muryo.launcher.settings.HomeSettings
+import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.SlotRef
+import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.firstFree
+import dev.muryo.launcher.settings.move
+import dev.muryo.launcher.settings.put
+import dev.muryo.launcher.ui.DrawerEvent
+import dev.muryo.launcher.ui.DrawerHost
+import dev.muryo.launcher.ui.DrawerMode
+import dev.muryo.launcher.ui.DrawerScreen
+import dev.muryo.launcher.ui.DrawerState
+import dev.muryo.launcher.ui.HomeEvent
+import dev.muryo.launcher.ui.HomeScreen
+import dev.muryo.launcher.ui.LocalIconLoader
+import dev.muryo.launcher.ui.LocalIconVersion
+import dev.muryo.launcher.ui.MuryoTheme
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val app get() = application as MuryoApp
+    private val drawer = DrawerState()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            Box(Modifier.fillMaxSize(), Alignment.Center) {
-                BasicText(stringResource(R.string.app_name), style = TextStyle(Color.White, 24.sp))
+        lifecycleScope.launch { fillDockOnFirstRun() }
+        setContent { Root() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Botão ou gesto de início com o launcher já aberto.
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) drawer.hide()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        app.refreshDay()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        drawer.hideNow()
+    }
+
+    private suspend fun fillDockOnFirstRun() {
+        if (app.settingsStore.settings.first().home.dockApps != null) return
+        val dock = app.apps.defaultDock()
+        updateHome { if (it.dockApps == null) it.copy(dockApps = dock) else it }
+    }
+
+    @Composable
+    private fun Root() {
+        // Nada é desenhado antes das opções chegarem, para o visual padrão não piscar.
+        val settings = app.settingsStore.settings.collectAsStateWithLifecycle(null).value ?: return
+        val list by app.apps.apps.collectAsStateWithLifecycle()
+        val lastOpened by app.usage.lastOpened.collectAsStateWithLifecycle(emptyMap())
+        val iconVersion by app.iconVersion.collectAsStateWithLifecycle()
+        val entries = list ?: return
+        val byKey = remember(entries) { entries.associateBy { it.key } }
+        val index = remember(entries) { SearchIndex(entries) }
+
+        // Na tela inicial, voltar não faz nada.
+        BackHandler {}
+        CompositionLocalProvider(LocalIconLoader provides app.iconLoader, LocalIconVersion provides iconVersion) {
+            MuryoTheme(settings, null, null) {
+                val height = remember { intArrayOf(1) }
+                Box(Modifier.fillMaxSize().onSizeChanged { height[0] = it.height.coerceAtLeast(1) }) {
+                    HomeScreen(
+                        settings, byKey,
+                        onEvent = ::onHomeEvent,
+                        onDrag = { drawer.drag(-it / height[0]) },
+                        onDragCancel = drawer::settle,
+                    )
+                    DrawerHost(drawer) {
+                        DrawerScreen(drawer, settings, index, byKey, lastOpened) { onDrawerEvent(it, settings, byKey.keys) }
+                    }
+                }
             }
         }
     }
+
+    private fun onHomeEvent(event: HomeEvent) {
+        when (event) {
+            HomeEvent.OpenDrawer -> drawer.show()
+            HomeEvent.OpenSearch -> drawer.show(focusSearch = true)
+            // As telas chegam nas etapas 10 e 13.
+            HomeEvent.OpenSettings, HomeEvent.ChangeWallpaper -> toast(R.string.not_yet)
+            is HomeEvent.Launch -> open(event.key)
+            is HomeEvent.PickFor -> drawer.show(DrawerMode.Pick(event.ref))
+            is HomeEvent.Remove -> updateHome { it.put(event.ref, null) }
+            is HomeEvent.Move -> updateHome { it.move(event.ref, event.delta) }
+        }
+    }
+
+    private fun onDrawerEvent(event: DrawerEvent, settings: MuryoSettings, installed: Set<AppKey>) {
+        when (event) {
+            is DrawerEvent.Launch -> open(event.key)
+            is DrawerEvent.Picked -> {
+                updateHome { it.put(event.ref, event.key).enabling(event.ref.slots) }
+                drawer.hide()
+            }
+            is DrawerEvent.AddTo -> {
+                val position = settings.home.firstFree(event.slots, installed) ?: return
+                updateHome { it.put(SlotRef(event.slots, position), event.key).enabling(event.slots) }
+            }
+            is DrawerEvent.Info -> app.apps.showInfo(event.key)
+            is DrawerEvent.Uninstall -> app.apps.uninstall(event.key)
+        }
+    }
+
+    /** Pôr um app no dock ou na fileira também mostra o lugar, se estava desligado. */
+    private fun HomeSettings.enabling(slots: Slots) = when (slots) {
+        Slots.DOCK -> copy(dockEnabled = true)
+        Slots.ROW -> copy(rowEnabled = true)
+    }
+
+    private fun updateHome(change: (HomeSettings) -> HomeSettings) {
+        app.scope.launch { app.settingsStore.update { it.copy(home = change(it.home)) } }
+    }
+
+    private fun open(key: AppKey) {
+        if (!app.apps.open(key, null)) toast(R.string.open_failed)
+    }
+
+    private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 }

@@ -1,0 +1,171 @@
+package dev.muryo.launcher.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import dev.muryo.launcher.search.AppEntry
+import dev.muryo.launcher.search.SearchIndex
+import dev.muryo.launcher.search.sortApps
+import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.DrawerLayout
+import dev.muryo.launcher.settings.DrawerSettings
+import dev.muryo.launcher.settings.HomeSettings
+import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.SlotRef
+import dev.muryo.launcher.settings.Slots
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+private const val LONG = "Aplicativo com um nome realmente muito comprido"
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class DrawerScreenTest {
+    @get:Rule val rule = createComposeRule()
+
+    private fun entry(label: String) = AppEntry(AppKey(label, "$label.Main", 0), label)
+    private var entries = listOf("Agenda", "Água", "Calculadora", "Câmera", "Mapas", "Notas", "Zoom").map(::entry)
+    private var settings by mutableStateOf(MuryoSettings())
+    private val state = DrawerState()
+    private val events = mutableListOf<DrawerEvent>()
+
+    private fun show(mode: DrawerMode = DrawerMode.Browse) {
+        state.show(mode)
+        val index = SearchIndex(sortApps(entries))
+        val apps = entries.associateBy { it.key }
+        rule.setContent {
+            MuryoTheme(settings, null, null) {
+                DrawerScreen(state, settings, index, apps, emptyMap(), onEvent = { events += it })
+            }
+        }
+    }
+
+    private fun type(text: String) = rule.onNode(hasSetTextAction()).performTextInput(text)
+    private fun shown(label: String) = rule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun filtraACadaLetra() {
+        show()
+        type("c")
+        assertTrue(shown("Calculadora") && shown("Câmera") && !shown("Zoom"))
+        type("am")
+        assertTrue(shown("Câmera") && !shown("Calculadora"))
+    }
+
+    @Test
+    fun irAbreOPrimeiro() {
+        show()
+        type("cam")
+        rule.onNode(hasSetTextAction()).performImeAction()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.Launch(entry("Câmera").key)), events)
+    }
+
+    @Test
+    fun semResultadoMostraAviso() {
+        show()
+        type("xyz")
+        rule.onNodeWithText("Nenhum app encontrado").assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).performImeAction()
+        assertEquals(emptyList<DrawerEvent>(), events)
+    }
+
+    @Test
+    fun fecharApagaOTexto() {
+        show()
+        type("cam")
+        rule.runOnIdle { state.hide() }
+        rule.runOnIdle { state.show() }
+        assertEquals("", state.query)
+        assertTrue(shown("Zoom"))
+    }
+
+    @Test
+    fun listaMostraLetras() {
+        settings = MuryoSettings(drawer = DrawerSettings(layout = DrawerLayout.LIST))
+        show()
+        rule.onAllNodesWithText("A").assertCountEquals(1)
+        rule.onAllNodesWithText("Z").assertCountEquals(1)
+        type("a")
+        rule.onAllNodesWithText("A").assertCountEquals(0)
+    }
+
+    @Test
+    fun gradeRespeitaOpcoes() {
+        show()
+        for (columns in listOf(3, 6)) {
+            settings = MuryoSettings(drawer = DrawerSettings(columns = columns))
+            rule.waitForIdle()
+            val cells = rule.onAllNodesWithTag("app").fetchSemanticsNodes().map { it.boundsInRoot }
+            assertEquals(columns, cells.count { it.top == cells.first().top })
+        }
+        settings = MuryoSettings(drawer = DrawerSettings(showLabels = false))
+        rule.waitForIdle()
+        assertTrue(!shown("Zoom"))
+    }
+
+    @Test
+    fun nomeCompridoECortado() {
+        entries = entries + entry(LONG)
+        settings = MuryoSettings(drawer = DrawerSettings(columns = 6), textScale = 1.4f)
+        show()
+        val heights = rule.onAllNodesWithTag("app").fetchSemanticsNodes().map { it.size.height }.toSet()
+        assertEquals("alturas $heights", 1, heights.size)
+        rule.onNodeWithText(LONG).assertIsDisplayed()
+    }
+
+    @Test
+    fun segurarMostraMenu() {
+        show()
+        rule.onNodeWithText("Mapas").performTouchInput { longClick() }
+        for (text in listOf("Adicionar ao dock", "Adicionar à fileira", "Informações do app")) {
+            rule.onNodeWithText(text).assertIsDisplayed()
+        }
+        rule.onNodeWithText("Desinstalar").performClick()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.Uninstall(entry("Mapas").key)), events)
+    }
+
+    @Test
+    fun dockComEspacoAdiciona() {
+        show()
+        rule.onNodeWithText("Mapas").performTouchInput { longClick() }
+        rule.onNodeWithText("Adicionar ao dock").performClick()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.AddTo(Slots.DOCK, entry("Mapas").key)), events)
+    }
+
+    @Test
+    fun dockCheioPerguntaQualTrocar() {
+        settings = MuryoSettings(home = HomeSettings(dockApps = entries.take(4).map { it.key }))
+        show()
+        rule.onNodeWithText("Mapas").performTouchInput { longClick() }
+        rule.onNodeWithText("Adicionar ao dock").performClick()
+        rule.onNodeWithText("Qual app substituir?").assertIsDisplayed()
+        rule.onAllNodesWithTag("substituir")[1].performClick()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.Picked(SlotRef(Slots.DOCK, 1), entry("Mapas").key)), events)
+    }
+
+    @Test
+    fun modoEscolhaDevolveOApp() {
+        val ref = SlotRef(Slots.ROW, 2)
+        show(DrawerMode.Pick(ref))
+        rule.onNodeWithText("Escolha um app").assertIsDisplayed()
+        rule.onNodeWithText("Notas").performClick()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.Picked(ref, entry("Notas").key)), events)
+    }
+}

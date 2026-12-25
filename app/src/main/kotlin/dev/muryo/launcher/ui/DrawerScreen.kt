@@ -1,0 +1,400 @@
+package dev.muryo.launcher.ui
+
+import android.os.Trace
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import dev.muryo.launcher.R
+import dev.muryo.launcher.search.AppEntry
+import dev.muryo.launcher.search.SearchIndex
+import dev.muryo.launcher.search.sectionLetter
+import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.DrawerLayout
+import dev.muryo.launcher.settings.DrawerSettings
+import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.SearchPlace
+import dev.muryo.launcher.settings.SlotRef
+import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.firstFree
+import dev.muryo.launcher.settings.visible
+
+sealed interface DrawerEvent {
+    data class Launch(val key: AppKey) : DrawerEvent
+    data class Picked(val ref: SlotRef, val key: AppKey) : DrawerEvent
+    data class AddTo(val slots: Slots, val key: AppKey) : DrawerEvent
+    data class Info(val key: AppKey) : DrawerEvent
+    data class Uninstall(val key: AppKey) : DrawerEvent
+}
+
+private const val DRAWER_MILLIS = 250
+private const val CLOSE_VELOCITY = 700f
+
+/** Move a gaveta entre fechada e aberta. Ela fica montada fora da tela para abrir sem espera. */
+@Composable
+fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
+    val motion = LocalMotion.current
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var height by remember { mutableIntStateOf(1) }
+
+    LaunchedEffect(state.request, state.dragging) {
+        if (state.dragging) return@LaunchedEffect
+        val target = if (state.open) 1f else 0f
+        if (!state.open) {
+            focus.clearFocus()
+            keyboard?.hide()
+        }
+        val millis = (DRAWER_MILLIS * motion.factor).toInt()
+        if (millis == 0) {
+            state.progress = target
+        } else {
+            animate(state.progress, target, animationSpec = tween(millis, easing = FastOutSlowInEasing)) { value, _ ->
+                state.progress = value
+            }
+        }
+    }
+    BackHandler(enabled = state.open) { state.hide() }
+
+    val closing = remember(state) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // Com a gaveta já descendo, o dedo move a gaveta antes da lista.
+                if (!state.dragging || available.y >= 0) return Offset.Zero
+                state.drag(-available.y / height)
+                return available.copy(x = 0f)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0 || source != NestedScrollSource.UserInput) return Offset.Zero
+                state.drag(-available.y / height)
+                return available.copy(x = 0f)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!state.dragging) return Velocity.Zero
+                if (available.y > CLOSE_VELOCITY || state.progress < 0.8f) state.hide() else state.settle()
+                return available
+            }
+        }
+    }
+    val hidden = !state.open && !state.dragging
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { height = it.height.coerceAtLeast(1) }
+            .graphicsLayer { translationY = (1 - state.progress) * size.height }
+            .nestedScroll(closing)
+            .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier),
+    ) { content() }
+}
+
+@Composable
+fun DrawerScreen(
+    state: DrawerState,
+    settings: MuryoSettings,
+    index: SearchIndex,
+    apps: Map<AppKey, AppEntry>,
+    lastOpened: Map<AppKey, Long>,
+    onEvent: (DrawerEvent) -> Unit,
+) {
+    val drawer = settings.drawer
+    val results = remember(state.query, index, lastOpened) {
+        Trace.beginSection("search.filter")
+        try {
+            index.query(state.query, lastOpened)
+        } finally {
+            Trace.endSection()
+        }
+    }
+    val mode = state.mode
+    val choose: (AppKey) -> Unit = { key ->
+        onEvent(if (mode is DrawerMode.Pick) DrawerEvent.Picked(mode.ref, key) else DrawerEvent.Launch(key))
+    }
+    var replacing by remember { mutableStateOf<Pair<Slots, AppKey>?>(null) }
+    val addTo: (Slots, AppKey) -> Unit = { slots, key ->
+        if (settings.home.firstFree(slots, apps.keys) != null) {
+            onEvent(DrawerEvent.AddTo(slots, key))
+        } else {
+            replacing = slots to key
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Color(LocalColors.current.background))
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .imePadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (mode is DrawerMode.Pick) {
+            Text(
+                stringResource(R.string.pick_app),
+                color = Color(LocalColors.current.text), style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        val search = @Composable { SearchField(state) { results.firstOrNull()?.let { choose(it.key) } } }
+        if (drawer.search == SearchPlace.TOP) search()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (results.isEmpty() && state.query.isNotBlank()) {
+                Text(
+                    stringResource(R.string.no_results),
+                    Modifier.align(Alignment.Center), color = Color(LocalColors.current.text),
+                )
+            } else {
+                Results(results, state.query, drawer) { key, content ->
+                    AppCell(key, browse = mode is DrawerMode.Browse, choose, addTo, onEvent, content)
+                }
+            }
+        }
+        if (drawer.search != SearchPlace.TOP) search()
+    }
+
+    replacing?.let { (slots, key) ->
+        ReplaceDialog(
+            current = settings.home.visible(slots).map { it?.let(apps::get) },
+            onDismiss = { replacing = null },
+            onChoose = { position ->
+                replacing = null
+                onEvent(DrawerEvent.Picked(SlotRef(slots, position), key))
+            },
+        )
+    }
+}
+
+private fun AppKey.listKey() = "$packageName/$activity/$userSerial"
+
+@Composable
+private fun Results(
+    results: List<AppEntry>,
+    query: String,
+    drawer: DrawerSettings,
+    cell: @Composable (AppKey, @Composable () -> Unit) -> Unit,
+) {
+    if (drawer.layout == DrawerLayout.GRID) {
+        val grid = rememberLazyGridState()
+        LaunchedEffect(query) { grid.scrollToItem(0) }
+        LazyVerticalGrid(
+            GridCells.Fixed(drawer.columns), Modifier.fillMaxSize(), grid,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(vertical = 4.dp),
+        ) {
+            items(results, key = { it.key.listKey() }, contentType = { "app" }) { app ->
+                cell(app.key) { GridItem(app, drawer) }
+            }
+        }
+    } else {
+        val list = rememberLazyListState()
+        LaunchedEffect(query) { list.scrollToItem(0) }
+        // As letras só fazem sentido na ordem alfabética, sem busca.
+        val letters = remember(results, query) {
+            if (query.isNotBlank()) {
+                emptyList()
+            } else {
+                results.mapIndexed { i, app ->
+                    sectionLetter(app.label).takeIf { i == 0 || sectionLetter(results[i - 1].label) != it }
+                }
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(vertical = 4.dp)) {
+            itemsIndexed(results, key = { _, app -> app.key.listKey() }, contentType = { _, _ -> "app" }) { i, app ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        letters.getOrNull(i)?.toString().orEmpty(),
+                        Modifier.width(28.dp), color = Color(LocalColors.current.accent),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    cell(app.key) { ListItem(app, drawer) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppCell(
+    key: AppKey,
+    browse: Boolean,
+    choose: (AppKey) -> Unit,
+    addTo: (Slots, AppKey) -> Unit,
+    onEvent: (DrawerEvent) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxWidth().testTag("app").combinedClickable(
+            onClick = { choose(key) },
+            onLongClick = if (browse) ({ menu = true }) else null,
+        ),
+        Alignment.Center,
+    ) {
+        content()
+        if (menu) {
+            ItemMenu(
+                open = true,
+                onDismiss = { menu = false },
+                items = listOf(
+                    MenuItem(stringResource(R.string.add_to_dock)) { addTo(Slots.DOCK, key) },
+                    MenuItem(stringResource(R.string.add_to_row)) { addTo(Slots.ROW, key) },
+                    MenuItem(stringResource(R.string.app_info)) { onEvent(DrawerEvent.Info(key)) },
+                    MenuItem(stringResource(R.string.uninstall), alert = true) { onEvent(DrawerEvent.Uninstall(key)) },
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GridItem(app: AppEntry, drawer: DrawerSettings) {
+    Column(
+        Modifier.fillMaxWidth().then(if (drawer.showLabels) Modifier else Modifier.semantics { contentDescription = app.label }),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AppIcon(app.key, drawer.iconSizeDp)
+        if (drawer.showLabels) {
+            Text(
+                app.label, Modifier.padding(top = 6.dp),
+                color = Color(LocalColors.current.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ListItem(app: AppEntry, drawer: DrawerSettings) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AppIcon(app.key, drawer.iconSizeDp)
+        Text(
+            app.label, Modifier.padding(start = 16.dp),
+            color = Color(LocalColors.current.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
+@Composable
+private fun SearchField(state: DrawerState, onGo: () -> Unit) {
+    val colors = LocalColors.current
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(state.request, state.wantsKeyboard) {
+        if (state.open && state.wantsKeyboard) {
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
+    BasicTextField(
+        value = state.query,
+        onValueChange = { state.query = it },
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        singleLine = true,
+        textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge).copy(color = Color(colors.text)),
+        cursorBrush = SolidColor(Color(colors.accent)),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Go,
+        ),
+        keyboardActions = KeyboardActions(onGo = { onGo() }),
+        decorationBox = { field ->
+            Box(Modifier.themedPanel().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                if (state.query.isEmpty()) {
+                    Text(
+                        stringResource(R.string.search_apps),
+                        color = Color(colors.text).copy(alpha = 0.7f), style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                field()
+            }
+        },
+    )
+}
+
+@Composable
+private fun ReplaceDialog(current: List<AppEntry?>, onDismiss: () -> Unit, onChoose: (Int) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = panelShape(),
+        title = { Text(stringResource(R.string.replace_which)) },
+        text = {
+            Column {
+                current.forEachIndexed { position, app ->
+                    if (app != null) {
+                        Row(
+                            Modifier.fillMaxWidth().testTag("substituir")
+                                .combinedClickable(onClick = { onChoose(position) }).padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AppIcon(app.key, 36)
+                            Text(app.label, Modifier.padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
