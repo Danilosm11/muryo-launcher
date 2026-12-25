@@ -38,7 +38,7 @@ class ManifestTest {
     fun asTelasFicamNaVertical() {
         val activities = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_ACTIVITIES).activities!!
             .filter { it.name.startsWith("dev.muryo.") }
-        assertEquals(3, activities.size)
+        assertEquals(4, activities.size)
         for (a in activities) assertEquals(a.name, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, a.screenOrientation)
     }
 }

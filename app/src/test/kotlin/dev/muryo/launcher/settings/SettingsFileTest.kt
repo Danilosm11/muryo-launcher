@@ -84,4 +84,10 @@ class SettingsFileTest {
         val odd = saved().copy(themes = listOf(theme, theme, theme.copy(id = LightTheme.id)))
         assertEquals(listOf(theme), readSettings(ByteArrayInputStream(odd.file()), other)!!.themes)
     }
+
+    @Test
+    fun widgetsNaoVaoParaOArquivo() = runTest {
+        val saved = MuryoSettings(home = HomeSettings().addWidget(7, 2, 2)!!)
+        assertEquals(emptyList<HomeWidget>(), readSettings(ByteArrayInputStream(saved.file()), other)!!.home.widgets)
+    }
 }

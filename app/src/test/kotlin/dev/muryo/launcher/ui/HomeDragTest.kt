@@ -1,5 +1,6 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.addWidget
 import dev.muryo.launcher.settings.put
 import dev.muryo.launcher.settings.makeFolder
 import dev.muryo.launcher.settings.PAGE_SLOTS
@@ -228,5 +229,51 @@ class HomeDragTest {
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Zoom").assertIsDisplayed()
         rule.onNodeWithContentDescription("Página 2 de 2").assertIsDisplayed()
+    }
+
+    private fun showWidget() {
+        settings = settings.copy(home = settings.home.addWidget(7, 2, 2)!!)
+        show()
+    }
+
+    private val widget get() = rule.onNodeWithTag("widget-7")
+
+    @Test
+    fun arrastarUmWidget() {
+        showWidget()
+        val cell = center(rule.onNodeWithTag("grade-9"))
+        hold(center(widget))
+        rule.onNodeWithText("Mais largo").assertIsDisplayed()
+        moveTo(cell)
+        lift()
+        assertEquals(listOf<HomeEvent>(HomeEvent.MoveWidget(7, 9)), events)
+    }
+
+    @Test
+    fun removerUmWidget() {
+        showWidget()
+        hold(center(widget))
+        moveTo(center(widget) + Offset(0f, 200f))
+        moveTo(center(rule.onNodeWithTag("remover")))
+        lift()
+        assertEquals(listOf<HomeEvent>(HomeEvent.RemoveWidget(7)), events)
+    }
+
+    @Test
+    fun botoesDoWidget() {
+        showWidget()
+        hold(center(widget))
+        lift()
+        rule.onNodeWithText("Mais alto").performClick()
+        assertEquals(listOf<HomeEvent>(HomeEvent.ResizeWidget(7, 0, 1)), events)
+    }
+
+    @Test
+    fun menuDaTelaOfereceWidgets() {
+        show()
+        hold(center(rule.onNodeWithTag("grade-9")))
+        lift()
+        rule.onNodeWithText("Adicionar widget").performClick()
+        assertEquals(listOf<HomeEvent>(HomeEvent.AddWidget), events)
     }
 }

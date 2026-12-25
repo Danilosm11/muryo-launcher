@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -44,9 +45,12 @@ import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.settings.dropOn
 import dev.muryo.launcher.settings.makeFolder
 import dev.muryo.launcher.settings.move
+import dev.muryo.launcher.settings.moveWidget
 import dev.muryo.launcher.settings.placeFor
 import dev.muryo.launcher.settings.put
+import dev.muryo.launcher.settings.removeWidget
 import dev.muryo.launcher.settings.renameFolder
+import dev.muryo.launcher.settings.resizeWidget
 import dev.muryo.launcher.settings.shownClockColor
 import dev.muryo.launcher.settings.takeOut
 import dev.muryo.launcher.ui.DragLayer
@@ -65,6 +69,7 @@ import dev.muryo.launcher.ui.LocalIconLoader
 import dev.muryo.launcher.ui.LocalIconVersion
 import dev.muryo.launcher.ui.LocalShortcuts
 import dev.muryo.launcher.ui.LocalWallpaperInk
+import dev.muryo.launcher.ui.LocalWidgets
 import dev.muryo.launcher.ui.MuryoTheme
 import dev.muryo.launcher.ui.SafeModeNotice
 import dev.muryo.launcher.ui.ShortcutHost
@@ -72,16 +77,21 @@ import dev.muryo.launcher.ui.clockInk
 import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.wallpaperPrefersDarkText
 import dev.muryo.launcher.wallpaper.WallpaperActivity
+import dev.muryo.launcher.widgets.WidgetActivity
+import dev.muryo.launcher.widgets.Widgets
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as MuryoApp
     private val drawer = DrawerState()
     private val drag = HomeDrag()
+    private val widgets by lazy { Widgets(this) }
     private var visit by mutableIntStateOf(0)
     private var homePresses by mutableIntStateOf(0)
 
@@ -108,6 +118,14 @@ class MainActivity : ComponentActivity() {
                     left -= SystemClock.elapsedRealtime() - since
                 }
             }
+        }
+        lifecycleScope.launch {
+            // Depois de restaurar um backup, os números dos widgets não valem mais.
+            val saved = app.settingsStore.read()?.home?.widgets.orEmpty().map { it.id }
+            if (saved.isEmpty()) return@launch
+            val known = withContext(Dispatchers.IO) { widgets.known() } ?: return@launch
+            val lost = saved - known
+            if (lost.isNotEmpty()) updateHome { home -> lost.fold(home) { all, id -> all.removeWidget(id) } }
         }
         setContent { Root() }
     }
@@ -178,11 +196,18 @@ class MainActivity : ComponentActivity() {
         val shortcuts = remember {
             ShortcutHost(app.apps::shortcuts) { key, id -> if (!app.apps.openShortcut(key, id)) toast(R.string.shortcut_failed) }
         }
+        // Quem não usa widgets não paga por eles.
+        val hasWidgets = settings.home.widgets.isNotEmpty()
+        LifecycleStartEffect(hasWidgets) {
+            if (hasWidgets) widgets.listen(true)
+            onStopOrDispose { if (hasWidgets) widgets.listen(false) }
+        }
         CompositionLocalProvider(
             LocalIconLoader provides app.iconLoader,
             LocalIconVersion provides iconVersion,
             LocalHomePresses provides homePresses,
             LocalShortcuts provides shortcuts,
+            LocalWidgets provides widgets,
             LocalBadges provides badges,
             // No modo seguro, só o dock é o da pessoa: nada de mudar lugares.
             LocalHomeDrag provides drag.takeUnless { safeMode },
@@ -250,6 +275,13 @@ class MainActivity : ComponentActivity() {
             is HomeEvent.AddInto -> drawer.show(DrawerMode.Pick(event.ref, into = true))
             is HomeEvent.TakeOut -> updateHome { it.takeOut(event.folder, event.key) }
             is HomeEvent.Move -> updateHome { it.move(event.ref, event.delta) }
+            HomeEvent.AddWidget -> startActivity(Intent(this, WidgetActivity::class.java))
+            is HomeEvent.MoveWidget -> updateHome { it.moveWidget(event.id, event.to) }
+            is HomeEvent.ResizeWidget -> updateHome { it.resizeWidget(event.id, event.columns, event.rows) }
+            is HomeEvent.RemoveWidget -> {
+                updateHome { it.removeWidget(event.id) }
+                widgets.delete(event.id)
+            }
         }
     }
 

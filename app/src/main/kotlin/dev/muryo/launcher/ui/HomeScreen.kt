@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +88,7 @@ import dev.muryo.launcher.settings.PAGE_SLOTS
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.cells
 import dev.muryo.launcher.settings.current
 import dev.muryo.launcher.settings.folderId
 import dev.muryo.launcher.settings.folderKey
@@ -117,6 +119,10 @@ sealed interface HomeEvent {
         val join: Boolean = false,
     ) : HomeEvent
 
+    data object AddWidget : HomeEvent
+    data class MoveWidget(val id: Int, val to: Int) : HomeEvent
+    data class ResizeWidget(val id: Int, val columns: Int, val rows: Int) : HomeEvent
+    data class RemoveWidget(val id: Int) : HomeEvent
     data class OpenFolder(val id: String) : HomeEvent
     data class AskFolderName(val id: String) : HomeEvent
     data class RenameFolder(val id: String, val name: String) : HomeEvent
@@ -215,10 +221,11 @@ fun HomeScreen(
                 ItemMenu(
                     open = true,
                     onDismiss = { menuAt = null },
-                    items = listOf(
-                        MenuItem(stringResource(R.string.settings)) { onEvent(HomeEvent.OpenSettings) },
-                        MenuItem(stringResource(R.string.change_wallpaper)) { onEvent(HomeEvent.ChangeWallpaper) },
-                    ),
+                    items = buildList {
+                        add(MenuItem(stringResource(R.string.settings)) { onEvent(HomeEvent.OpenSettings) })
+                        add(MenuItem(stringResource(R.string.change_wallpaper)) { onEvent(HomeEvent.ChangeWallpaper) })
+                        if (gridAvailable) add(MenuItem(stringResource(R.string.add_widget)) { onEvent(HomeEvent.AddWidget) })
+                    },
                 )
             }
         }
@@ -321,16 +328,31 @@ private fun SlotPages(
         val iconSize = settings.drawer.iconSizeDp.coerceAtMost(room.toInt()).coerceAtLeast(1)
         val cell = DpSize(maxWidth / GRID_COLUMNS, maxHeight / GRID_ROWS)
         val keys = home.visible(Slots.GRID)
-        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+        // Os lugares do widget que está no dedo voltam a receber, para dar para movê-lo só um passo.
+        val lifted = drag?.item?.widget?.id
+        val under = remember(home.widgets, lifted) { home.widgets.filter { it.id != lifted }.flatMapTo(HashSet()) { it.cells } }
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = count.value > 1) { page ->
             Box(Modifier.fillMaxSize()) {
                 for (at in 0 until PAGE_SLOTS) {
                     val ref = SlotRef(Slots.GRID, page * PAGE_SLOTS + at)
+                    if (ref.index in under) continue
                     val app = entryAt(keys[ref.index], apps)
                     Box(
                         Modifier.offset(cell.width * (at % GRID_COLUMNS), cell.height * (at / GRID_COLUMNS)).size(cell)
                             .testTag("grade-${ref.index}").then(if (app == null) Modifier.dropTarget(ref) else Modifier),
                         Alignment.Center,
                     ) { if (app != null) Slot(ref, GRID_SLOTS, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth()) }
+                }
+                for (widget in home.widgets) {
+                    if (widget.at / PAGE_SLOTS != page) continue
+                    val at = widget.at % PAGE_SLOTS
+                    key(widget.id) {
+                        WidgetBox(
+                            widget, onEvent,
+                            Modifier.offset(cell.width * (at % GRID_COLUMNS), cell.height * (at / GRID_COLUMNS))
+                                .size(cell.width * widget.columns, cell.height * widget.rows),
+                        )
+                    }
                 }
             }
         }

@@ -28,6 +28,9 @@
             <action android:name="android.intent.action.PICK" />
             <data android:mimeType="image/*" />
         </intent>
+        <intent>
+            <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+        </intent>
     </queries>
 
     <application
@@ -62,6 +65,12 @@
             android:label="@string/settings"
             android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".widgets.WidgetActivity"
+            android:exported="false"
+            android:label="@string/add_widget"
+            android:screenOrientation="portrait" />
 
         <activity
             android:name=".wallpaper.WallpaperActivity"

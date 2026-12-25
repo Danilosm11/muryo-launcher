@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,13 +41,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.GRID_COLUMNS
+import dev.muryo.launcher.settings.HomeWidget
+import dev.muryo.launcher.settings.PAGE_SLOTS
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.cells
 import dev.muryo.launcher.settings.folderId
+import dev.muryo.launcher.settings.movedTo
 import kotlinx.coroutines.delay
 
-/** App no dedo. [from] é o lugar e [folder] a pasta de onde ele saiu; sem os dois, veio da gaveta. */
-data class DragItem(val key: AppKey, val from: SlotRef?, val folder: String? = null)
+/** App no dedo. [from] é o lugar e [folder] a pasta de onde ele saiu; sem os dois, veio da gaveta. Um [widget] não tem [key]. */
+data class DragItem(val key: AppKey?, val from: SlotRef?, val folder: String? = null, val widget: HomeWidget? = null)
 
 /**
  * Arrastar um app: quem é segurado chama [arm], e a [DragLayer] acompanha o dedo dali em diante.
@@ -67,7 +73,7 @@ class HomeDrag {
         internal set
     internal var removeArea = Rect.Zero
 
-    val removable: Boolean get() = item?.let { it.from != null || it.folder != null } == true
+    val removable: Boolean get() = item?.let { it.from != null || it.folder != null || it.widget != null } == true
 
     val removing by derivedStateOf { removable && removeArea.contains(finger) }
 
@@ -77,15 +83,31 @@ class HomeDrag {
         if (item == null || removing) null else places.entries.firstOrNull { it.value.contains(at) }?.key
     }
 
+    /** Onde o widget cairia: o dedo segura o meio dele. */
+    private fun landing(widget: HomeWidget): HomeWidget? {
+        val to = target?.takeIf { it.slots == Slots.GRID }?.index ?: return null
+        val left = minOf((widget.columns - 1) / 2, to % GRID_COLUMNS)
+        val up = minOf((widget.rows - 1) / 2, to % PAGE_SLOTS / GRID_COLUMNS)
+        return widget.movedTo(to - left - up * GRID_COLUMNS)
+    }
+
+    /** Se [ref] recebe o que está no dedo. */
+    fun marks(ref: SlotRef): Boolean {
+        val widget = item?.widget ?: return target == ref
+        return ref.slots == Slots.GRID && landing(widget)?.cells?.contains(ref.index) == true
+    }
+
     private class Armed(val item: DragItem, val at: Offset, val onStart: () -> Unit)
 
     private var armed: Armed? = null
     private var pointer: PointerId? = null
 
     /** [onStart] é chamado se o dedo andar: é a hora de fechar o menu. */
-    fun arm(key: AppKey, from: SlotRef?, folder: String? = null, onStart: () -> Unit) {
+    fun arm(key: AppKey, from: SlotRef?, folder: String? = null, onStart: () -> Unit) = arm(DragItem(key, from, folder), onStart)
+
+    fun arm(item: DragItem, onStart: () -> Unit) {
         // O TalkBack também segura, mas sem dedo na tela.
-        if (pointer != null) armed = Armed(DragItem(key, from, folder), finger, onStart)
+        if (pointer != null) armed = Armed(item, finger, onStart)
     }
 
     fun cancel() {
@@ -117,15 +139,25 @@ class HomeDrag {
         if (moving != null) {
             event.changes.forEach { it.consume() }
             if (!change.pressed) {
-                val to = target
-                if (removing) {
-                    onEvent(if (moving.from != null) HomeEvent.Remove(moving.from) else HomeEvent.TakeOut(moving.folder!!, moving.key))
-                } else if (to != null && to != moving.from) {
-                    onEvent(HomeEvent.Drop(moving.key, moving.from, to, moving.folder, joining))
-                }
+                result(moving)?.let(onEvent)
             }
         }
         if (!change.pressed) cancel()
+    }
+
+    private fun result(moving: DragItem): HomeEvent? {
+        val to = target
+        if (moving.widget != null) {
+            if (removing) return HomeEvent.RemoveWidget(moving.widget.id)
+            return landing(moving.widget)?.takeIf { it != moving.widget }?.let { HomeEvent.MoveWidget(it.id, it.at) }
+        }
+        val key = moving.key ?: return null
+        return when {
+            removing && moving.from != null -> HomeEvent.Remove(moving.from)
+            removing && moving.folder != null -> HomeEvent.TakeOut(moving.folder, key)
+            to != null && to != moving.from -> HomeEvent.Drop(key, moving.from, to, moving.folder, joining)
+            else -> null
+        }
     }
 }
 
@@ -142,7 +174,7 @@ fun Modifier.dropTarget(ref: SlotRef, occupant: AppKey? = null): Modifier {
     SideEffect { drag.occupants[ref] = occupant }
     DisposableEffect(drag, ref) { onDispose { drag.places.remove(ref) } }
     return onGloballyPositioned { drag.places[ref] = it.boundsInRoot() }.drawBehind {
-        if (drag.target != ref) return@drawBehind
+        if (!drag.marks(ref)) return@drawBehind
         val color = if (ref.slots == Slots.DOCK) accent else ink
         if (drag.joining) {
             drawCircle(color.copy(alpha = 0.6f), size.minDimension / 2)
@@ -182,7 +214,7 @@ fun DragLayer(
         LaunchedEffect(over) {
             drag.joining = false
             val occupant = over?.takeIf { it != item.from }?.let { drag.occupants[it] }
-            if (occupant == null || item.key.folderId != null || occupant == item.key) return@LaunchedEffect
+            if (occupant == null || item.key == null || item.key.folderId != null || occupant == item.key) return@LaunchedEffect
             // Passar rápido por cima troca de lugar; parar junta.
             if (occupant.folderId == null) delay(JOIN_AFTER_MS)
             drag.joining = true
@@ -217,6 +249,6 @@ fun DragLayer(
                 scaleX = LIFTED
                 scaleY = LIFTED
             },
-        ) { AppIcon(item.key, iconSize) }
+        ) { if (item.key != null) AppIcon(item.key, iconSize) else Box(Modifier.size(iconSize.dp).themedPanel()) }
     }
 }

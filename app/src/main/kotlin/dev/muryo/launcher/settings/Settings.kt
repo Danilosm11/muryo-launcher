@@ -42,6 +42,7 @@ data class HomeSettings(
     val clockColor: ClockColor = ClockColor.AUTO,
     val gridApps: List<AppKey?> = List(GRID_SLOTS) { null },
     val folders: List<Folder> = emptyList(),
+    val widgets: List<HomeWidget> = emptyList(),
 )
 
 /** Se há relógio ou nomes de apps direto sobre o wallpaper. */
@@ -179,7 +180,7 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
         dockCount = home.dockCount.coerceIn(DOCK_RANGE),
         rowApps = List(ROW_SLOTS) { home.rowApps.getOrNull(it) },
         gridApps = List(GRID_SLOTS) { home.gridApps.getOrNull(it) },
-    ).withoutLooseFolders(),
+    ).withoutLooseFolders().withoutBadWidgets(),
     drawer = drawer.copy(
         // A gaveta sempre tem busca: só a tela inicial pode escondê-la.
         search = if (drawer.search == SearchPlace.HIDDEN) SearchPlace.BOTTOM else drawer.search,

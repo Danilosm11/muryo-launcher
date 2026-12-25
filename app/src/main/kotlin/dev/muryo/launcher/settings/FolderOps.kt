@@ -54,7 +54,7 @@ fun HomeSettings.dropOn(
     newId: String,
 ): HomeSettings {
     val there = visible(to.slots).getOrNull(to.index)?.takeIf { installed.current(it) != null }
-    if (from == to || (folder != null && there?.folderId == folder)) return this
+    if (from == to || (to.slots == Slots.GRID && to.index in covered) || (folder != null && there?.folderId == folder)) return this
     val lifted = if (folder != null) takeOut(folder, key) else this
     if (key.folderId != null || there == null || there == key || (there.folderId == null && !join)) {
         return lifted.drop(key, from, to, installed)

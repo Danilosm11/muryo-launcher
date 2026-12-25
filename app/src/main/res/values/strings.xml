@@ -138,7 +138,7 @@
     <string name="export_settings">Exportar opções</string>
     <string name="import_settings">Importar opções</string>
     <string name="choose_file">Escolher arquivo</string>
-    <string name="import_settings_text">As opções do arquivo entram no lugar das atuais, com temas, fontes e apps da tela inicial.</string>
+    <string name="import_settings_text">As opções do arquivo entram no lugar das atuais, com temas, fontes e apps da tela inicial. Os widgets precisam ser postos de novo.</string>
     <string name="import_settings_invalid">Este arquivo não é de opções do Muryo</string>
     <string name="import_settings_done">Opções importadas</string>
     <string name="export_done">Opções exportadas</string>
@@ -161,4 +161,15 @@
     <string name="slot_page_before">Mover para a página anterior</string>
     <string name="slot_page_after">Mover para a página seguinte</string>
     <string name="page_of">Página %1$d de %2$d</string>
+    <string name="add_widget">Adicionar widget</string>
+    <string name="no_widgets">Nenhum app instalado tem widgets</string>
+    <string name="widget_size">%1$d × %2$d</string>
+    <string name="widget_no_room">Não há espaço para este widget</string>
+    <string name="widget_failed">Não foi possível adicionar este widget</string>
+    <string name="widget_gone">Widget indisponível</string>
+    <string name="widget_options">Opções do widget</string>
+    <string name="widget_wider">Mais largo</string>
+    <string name="widget_narrower">Mais estreito</string>
+    <string name="widget_taller">Mais alto</string>
+    <string name="widget_shorter">Mais baixo</string>
 </resources>

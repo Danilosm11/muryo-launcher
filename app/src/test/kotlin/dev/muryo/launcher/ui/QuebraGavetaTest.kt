@@ -1,5 +1,7 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -66,6 +68,10 @@ class QuebraGavetaTest {
             }
         }
     }
+
+    /** As páginas da tela inicial também rolam, mas de lado. */
+    private val drawerList = hasScrollAction() and !hasSetTextAction() and
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
 
     private fun settled(case: String) {
         rule.waitForIdle()
@@ -145,7 +151,7 @@ class QuebraGavetaTest {
         show()
         rule.runOnIdle { state.show() }
         rule.waitForIdle()
-        val list = rule.onNode(hasScrollAction() and !hasSetTextAction())
+        val list = rule.onNode(drawerList)
         list.performTouchInput { down(center); repeat(6) { moveBy(Offset(0f, 100f)) } }
         rule.waitForIdle()
         assertTrue("o arraste não começou ${state.progress}", state.dragging)
@@ -161,7 +167,7 @@ class QuebraGavetaTest {
         show()
         rule.runOnIdle { state.show() }
         rule.waitForIdle()
-        rule.onNode(hasScrollAction() and !hasSetTextAction())
+        rule.onNode(drawerList)
             .performTouchInput { down(center); repeat(6) { moveBy(Offset(0f, 100f)) } }
         rule.waitForIdle()
         rule.runOnUiThread { state.query = "App 0" }

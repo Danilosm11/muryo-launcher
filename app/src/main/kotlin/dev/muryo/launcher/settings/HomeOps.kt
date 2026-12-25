@@ -31,21 +31,26 @@ fun HomeSettings.put(ref: SlotRef, key: AppKey?): HomeSettings {
 fun HomeSettings.move(ref: SlotRef, delta: Int): HomeSettings {
     val shown = visible(ref.slots)
     val target = ref.index + delta
-    if (ref.index !in shown.indices || target !in shown.indices) return this
+    if (ref.index !in shown.indices || target !in shown.indices || underWidget(ref.slots, target)) return this
     return put(ref, shown[target]).put(ref.copy(index = target), shown[ref.index])
 }
 
 /** Quantas páginas mostrar: até a última com alguma coisa. */
 val HomeSettings.pages: Int
-    get() = gridApps.take(GRID_SLOTS).indexOfLast { it != null }.coerceAtLeast(0) / PAGE_SLOTS + 1
+    get() = maxOf(gridApps.take(GRID_SLOTS).indexOfLast { it != null }, widgets.maxOfOrNull { it.at } ?: 0, 0) / PAGE_SLOTS + 1
 
 /** O app guardado como [key], mesmo que uma atualização tenha trocado a activity de entrada; `null` se não está instalado. */
 fun Set<AppKey>.current(key: AppKey): AppKey? =
     if (key in this || key.folderId != null) key else filter { it.packageName == key.packageName && it.userSerial == key.userSerial }.singleOrNull()
 
 /** Primeira posição vazia ou ocupada por um app que não está instalado. */
-fun HomeSettings.firstFree(slots: Slots, installed: Set<AppKey>): Int? =
-    visible(slots).indexOfFirst { it == null || installed.current(it) == null }.takeIf { it >= 0 }
+fun HomeSettings.firstFree(slots: Slots, installed: Set<AppKey>): Int? {
+    val shown = visible(slots)
+    val under = if (slots == Slots.GRID) covered else emptySet()
+    return shown.indices.firstOrNull { i -> i !in under && shown[i].let { it == null || installed.current(it) == null } }
+}
+
+private fun HomeSettings.underWidget(slots: Slots, index: Int) = slots == Slots.GRID && index in covered
 
 sealed interface AddPlace {
     data class At(val index: Int) : AddPlace
@@ -67,7 +72,7 @@ fun HomeSettings.drop(key: AppKey, from: SlotRef?, to: SlotRef, installed: Set<A
     val shown = visible(to.slots)
     val origin = from ?: shown.indexOfFirst { it != null && installed.current(it) == key }
         .takeIf { it >= 0 }?.let { SlotRef(to.slots, it) }
-    if (origin == to) return this
+    if (origin == to || underWidget(to.slots, to.index)) return this
     val there = shown[to.index]?.takeIf { installed.current(it) != null }
     val placed = put(to, key)
     if (origin != null) return placed.put(origin, there)
