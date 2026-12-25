@@ -6,9 +6,16 @@ import android.os.UserManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Um app num perfil, sem dizer qual activity. */
 data class AppOwner(val packageName: String, val userSerial: Long)
@@ -24,24 +31,52 @@ fun badged(notes: List<Note>): Set<AppOwner> =
 class BadgeService : NotificationListenerService() {
     private val users by lazy { getSystemService(UserManager::class.java) }
 
-    override fun onListenerConnected() = refresh()
+    private val scope = MainScope()
+
+    /** Avisos em rajada, como os de um download, viram uma leitura só. */
+    private val asks = Channel<Unit>(Channel.CONFLATED)
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            for (ask in asks) {
+                val found = withContext(Dispatchers.IO) { read() }
+                if (connected && found != null) _badges.value = found
+                delay(PAUSE_MS)
+            }
+        }
+    }
+
+    private var connected = false
+
+    override fun onListenerConnected() {
+        connected = true
+        refresh()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
     override fun onNotificationRankingUpdate(rankingMap: RankingMap?) = refresh()
 
     override fun onListenerDisconnected() {
+        connected = false
         _badges.value = emptySet()
     }
 
     override fun onDestroy() {
+        scope.cancel()
         _badges.value = emptySet()
         super.onDestroy()
     }
 
     private fun refresh() {
+        asks.trySend(Unit)
+    }
+
+    private fun read(): Set<AppOwner>? =
         try {
             val ranking = Ranking()
-            _badges.value = badged(
+            badged(
                 activeNotifications.orEmpty().map { sbn ->
                     val flags = sbn.notification.flags
                     Note(
@@ -55,10 +90,11 @@ class BadgeService : NotificationListenerService() {
         } catch (e: RuntimeException) {
             // O acesso pode ser retirado entre o aviso e a leitura.
             Log.w("Muryo", "Notificações não lidas", e)
+            null
         }
-    }
 
     companion object {
+        private const val PAUSE_MS = 250L
         private val _badges = MutableStateFlow<Set<AppOwner>>(emptySet())
         val badges: StateFlow<Set<AppOwner>> = _badges.asStateFlow()
 

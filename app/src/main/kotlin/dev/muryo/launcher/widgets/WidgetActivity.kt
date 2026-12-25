@@ -56,6 +56,7 @@ import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.search.normalize
 import dev.muryo.launcher.settings.GRID_COLUMNS
 import dev.muryo.launcher.settings.GRID_ROWS
+import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.settings.addWidget
 import dev.muryo.launcher.settings.cellsFor
@@ -70,6 +71,9 @@ import kotlinx.coroutines.withContext
 
 private const val PENDING = "widget"
 private const val CONFIGURE = 1
+
+/** Um número que nenhum widget tem. */
+private const val NOBODY = -1
 private const val PREVIEW_DP = 88
 
 private class Choice(val info: AppWidgetProviderInfo, val app: String, val label: String, val columns: Int, val rows: Int)
@@ -135,7 +139,7 @@ class WidgetActivity : ComponentActivity() {
                 LazyColumn(Modifier.fillMaxSize()) {
                     for ((name, group) in choices.orEmpty().groupBy { it.app }) {
                         item { Heading(name) }
-                        items(group) { ChoiceRow(it) }
+                        items(group) { ChoiceRow(it, settings.home) }
                     }
                 }
             }
@@ -143,11 +147,11 @@ class WidgetActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ChoiceRow(choice: Choice) {
+    private fun ChoiceRow(choice: Choice, home: HomeSettings) {
         val colors = LocalColors.current
         val preview by produceState<ImageBitmap?>(null, choice) { value = withContext(Dispatchers.IO) { preview(choice.info) } }
         Row(
-            Modifier.fillMaxWidth().clickable { choose(choice) }.padding(horizontal = 20.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().clickable { choose(choice, home) }.padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(PREVIEW_DP.dp), Alignment.Center) { preview?.let { Image(it, contentDescription = null) } }
@@ -198,8 +202,10 @@ class WidgetActivity : ComponentActivity() {
         null
     }
 
-    private fun choose(choice: Choice) {
+    private fun choose(choice: Choice, home: HomeSettings) {
         if (pending != AppWidgetManager.INVALID_APPWIDGET_ID) return
+        // Melhor saber antes de permitir e configurar.
+        if (home.addWidget(NOBODY, choice.columns, choice.rows) == null) return toast(R.string.widget_no_room)
         try {
             pending = widgets.host.allocateAppWidgetId()
             val info = choice.info

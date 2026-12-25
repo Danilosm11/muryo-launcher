@@ -6,8 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -36,6 +36,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -130,7 +131,7 @@ sealed interface HomeEvent {
 
     /** Escolher na gaveta um app para a pasta de [ref]. */
     data class AddInto(val ref: SlotRef) : HomeEvent
-    data class TakeOut(val folder: String, val key: AppKey) : HomeEvent
+    data class TakeOut(val folder: String, val key: AppKey, val keep: Boolean = false) : HomeEvent
     data class Move(val ref: SlotRef, val delta: Int) : HomeEvent
 }
 
@@ -149,7 +150,7 @@ fun HomeScreen(
     gridAvailable: Boolean = true,
     onDrag: (Float) -> Unit = {},
     onDragCancel: () -> Unit = {},
-) {
+) = CompositionLocalProvider(LocalFolders provides installedFolders(settings.home.folders, apps)) {
     val home = settings.home
     val homePresses = LocalHomePresses.current
     var menuAt by remember(homePresses) { mutableStateOf<Offset?>(null) }
@@ -238,7 +239,7 @@ fun HomeScreen(
                 folderOpen = null
                 onEvent(HomeEvent.Launch(it))
             },
-            onTakeOut = { onEvent(HomeEvent.TakeOut(folder.id, it)) },
+            onTakeOut = { onEvent(HomeEvent.TakeOut(folder.id, it, keep = true)) },
             onAdd = {
                 val ref = Slots.entries.firstNotNullOfOrNull { slots ->
                     settings.home.visible(slots).indexOf(folderKey(folder.id)).takeIf { it >= 0 }?.let { SlotRef(slots, it) }
@@ -307,7 +308,7 @@ private fun SlotPages(
     val drag = LocalHomeDrag.current
     // A página onde a pessoa está não some enquanto ela está ali, mesmo vazia.
     var here by remember { mutableIntStateOf(0) }
-    val used = home.pages
+    val used = remember(home, apps) { home.pages(apps.keys) }
     // Com um app no dedo há sempre uma página nova no fim.
     val wanted = if (drag?.item != null) (used + 1).coerceAtMost(GRID_PAGES) else used
     val count = rememberUpdatedState(maxOf(wanted, here + 1))
@@ -341,14 +342,14 @@ private fun SlotPages(
                         Modifier.offset(cell.width * (at % GRID_COLUMNS), cell.height * (at / GRID_COLUMNS)).size(cell)
                             .testTag("grade-${ref.index}").then(if (app == null) Modifier.dropTarget(ref) else Modifier),
                         Alignment.Center,
-                    ) { if (app != null) Slot(ref, GRID_SLOTS, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth()) }
+                    ) { if (app != null) Slot(ref, GRID_SLOTS, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth(), under) }
                 }
                 for (widget in home.widgets) {
                     if (widget.at / PAGE_SLOTS != page) continue
                     val at = widget.at % PAGE_SLOTS
                     key(widget.id) {
                         WidgetBox(
-                            widget, onEvent,
+                            home, widget, onEvent,
                             Modifier.offset(cell.width * (at % GRID_COLUMNS), cell.height * (at / GRID_COLUMNS))
                                 .size(cell.width * widget.columns, cell.height * widget.rows),
                         )
@@ -400,10 +401,10 @@ private fun PageDots(current: Int, count: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun moveItems(ref: SlotRef, count: Int, onEvent: (HomeEvent) -> Unit): List<MenuItem> = buildList {
+private fun moveItems(ref: SlotRef, count: Int, blocked: Set<Int>, onEvent: (HomeEvent) -> Unit): List<MenuItem> = buildList {
     @Composable
     fun move(label: Int, delta: Int, possible: Boolean) {
-        if (possible) add(MenuItem(stringResource(label)) { onEvent(HomeEvent.Move(ref, delta)) })
+        if (possible && ref.index + delta !in blocked) add(MenuItem(stringResource(label)) { onEvent(HomeEvent.Move(ref, delta)) })
     }
     val grid = ref.slots == Slots.GRID
     val width = if (grid) GRID_COLUMNS else count
@@ -426,6 +427,7 @@ private fun Slot(
     showLabel: Boolean,
     onEvent: (HomeEvent) -> Unit,
     modifier: Modifier,
+    blocked: Set<Int> = emptySet(),
 ) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val description = app?.spoken ?: stringResource(R.string.add_app)
@@ -492,7 +494,7 @@ private fun Slot(
                     add(MenuItem(stringResource(R.string.make_folder)) { onEvent(HomeEvent.MakeFolder(ref)) })
                 }
                 add(MenuItem(stringResource(R.string.slot_remove)) { onEvent(HomeEvent.Remove(ref)) })
-                addAll(moveItems(ref, count, onEvent))
+                addAll(moveItems(ref, count, blocked, onEvent))
             },
         )
     }

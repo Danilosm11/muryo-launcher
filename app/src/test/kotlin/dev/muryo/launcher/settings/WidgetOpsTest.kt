@@ -18,7 +18,7 @@ class WidgetOpsTest {
         // Largo demais para o que sobrou na página: vai para a seguinte.
         val busy = (0 until GRID_ROWS).fold(HomeSettings()) { h, row -> h.put(grid(row * GRID_COLUMNS), a) }
         assertEquals(PAGE_SLOTS, busy.addWidget(7, 4, 1)!!.widgets.single().at)
-        assertEquals(2, busy.addWidget(7, 4, 1)!!.pages)
+        assertEquals(2, busy.addWidget(7, 4, 1)!!.pages(emptySet()))
         val full = (0 until GRID_SLOTS).fold(HomeSettings()) { h, i -> h.put(grid(i), a) }
         assertNull(full.addWidget(7, 1, 1))
     }

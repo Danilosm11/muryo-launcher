@@ -26,6 +26,10 @@ class Widgets(private val context: Context) {
         manager.getAppWidgetInfo(id)?.let { host.createView(context, id, it) }?.also { views[id] = it }
     }
 
+    /** O nome que o app deu ao widget. */
+    fun name(id: Int): String? =
+        attempt("ler o nome do widget") { views[id]?.appWidgetInfo?.loadLabel(context.packageManager) }?.ifBlank { null }
+
     fun resize(view: View, width: Float, height: Float) {
         attempt("mudar o tamanho do widget") { (view as? AppWidgetHostView)?.updateAppWidgetSize(Bundle(), listOf(SizeF(width, height))) }
     }

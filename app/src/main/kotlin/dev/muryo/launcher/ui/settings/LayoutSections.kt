@@ -1,6 +1,7 @@
 package dev.muryo.launcher.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import dev.muryo.launcher.R
 import dev.muryo.launcher.search.AppEntry
@@ -14,6 +15,8 @@ import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.ICON_SIZE_RANGE
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
+import dev.muryo.launcher.settings.allCurrent
+import dev.muryo.launcher.settings.current
 import dev.muryo.launcher.settings.writesOnWallpaper
 import kotlin.math.roundToInt
 
@@ -86,10 +89,14 @@ fun DrawerSection(settings: MuryoSettings, onUpdate: SettingsUpdate, apps: List<
         format = { "${it.roundToInt()} dp" },
     ) { size -> change { it.copy(iconSizeDp = size.roundToInt()) } }
 
-    val hidden = apps.filter { it.key in settings.hiddenApps }
+    val installed = remember(apps) { apps.mapTo(HashSet()) { it.key } }
+    val hiddenKeys = installed.allCurrent(settings.hiddenApps)
+    val hidden = apps.filter { it.key in hiddenKeys }
     Heading(stringResource(R.string.hidden_apps))
     Hint(stringResource(if (hidden.isEmpty()) R.string.hidden_none else R.string.hidden_hint))
-    for (app in hidden) ActionRow(app.label) { onUpdate { it.copy(hiddenApps = it.hiddenApps - app.key) } }
+    for (app in hidden) ActionRow(app.spoken) {
+        onUpdate { all -> all.copy(hiddenApps = all.hiddenApps.filterTo(HashSet()) { installed.current(it) != app.key }) }
+    }
 }
 
 @Composable

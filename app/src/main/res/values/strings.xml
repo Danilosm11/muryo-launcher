@@ -147,6 +147,7 @@
     <string name="app_hidden">App escondido. Para mostrar de novo: Configurações, Gaveta</string>
     <string name="hidden_apps">Apps escondidos</string>
     <string name="hidden_none">Para esconder um app, segure-o na gaveta.</string>
+    <string name="all_hidden">Todos os apps estão escondidos. Para mostrar: Configurações, Gaveta</string>
     <string name="hidden_hint">Toque em um app para ele voltar à gaveta.</string>
     <string name="has_notification">Com notificação</string>
     <string name="badges">Bolinha de notificação</string>
@@ -161,6 +162,7 @@
     <string name="slot_page_before">Mover para a página anterior</string>
     <string name="slot_page_after">Mover para a página seguinte</string>
     <string name="page_of">Página %1$d de %2$d</string>
+    <string name="widget">Widget</string>
     <string name="add_widget">Adicionar widget</string>
     <string name="no_widgets">Nenhum app instalado tem widgets</string>
     <string name="widget_size">%1$d × %2$d</string>

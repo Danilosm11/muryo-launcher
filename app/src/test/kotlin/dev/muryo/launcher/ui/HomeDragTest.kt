@@ -35,6 +35,7 @@ import dev.muryo.launcher.settings.Slots
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -275,5 +276,21 @@ class HomeDragTest {
         lift()
         rule.onNodeWithText("Adicionar widget").performClick()
         assertEquals(listOf<HomeEvent>(HomeEvent.AddWidget), events)
+    }
+
+    @Test
+    fun soltarLogoAoChegarEmOutroAppNaoJunta() {
+        settings = MuryoSettings(home = HomeSettings(dockApps = entries.take(3).map { it.key }))
+        show()
+        val notas = center(rule.onNodeWithContentDescription("Notas"))
+        hold(center(rule.onNodeWithContentDescription("Agenda")))
+        moveTo(center(rule.onNodeWithContentDescription("Mapas")))
+        rule.mainClock.advanceTimeBy(800)
+        rule.waitForIdle()
+        assertTrue(drag.joining)
+        // O dedo sai já em cima de outro app, sem ter parado nele.
+        touch { updatePointerTo(0, notas); up() }
+        rule.waitForIdle()
+        assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 2))), events)
     }
 }

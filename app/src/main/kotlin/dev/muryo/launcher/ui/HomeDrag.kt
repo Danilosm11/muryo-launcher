@@ -69,8 +69,10 @@ class HomeDrag {
     internal val occupants = HashMap<SlotRef, AppKey?>()
 
     /** Se soltar agora junta os dois apps numa pasta. */
-    var joining by mutableStateOf(false)
-        internal set
+    val joining: Boolean get() = joinAt.let { it != null && it == target }
+
+    /** O lugar onde o dedo parou. Vale só enquanto ele está lá. */
+    internal var joinAt by mutableStateOf<SlotRef?>(null)
     internal var removeArea = Rect.Zero
 
     val removable: Boolean get() = item?.let { it.from != null || it.folder != null || it.widget != null } == true
@@ -113,7 +115,7 @@ class HomeDrag {
     fun cancel() {
         armed = null
         item = null
-        joining = false
+        joinAt = null
     }
 
     internal fun onPointer(event: PointerEvent, slop: Float, onStart: (SlotRef?) -> Unit, onEvent: (HomeEvent) -> Unit) {
@@ -212,12 +214,12 @@ fun DragLayer(
         val item = drag.item ?: return@Box
         val over = drag.target
         LaunchedEffect(over) {
-            drag.joining = false
+            drag.joinAt = null
             val occupant = over?.takeIf { it != item.from }?.let { drag.occupants[it] }
             if (occupant == null || item.key == null || item.key.folderId != null || occupant == item.key) return@LaunchedEffect
             // Passar rápido por cima troca de lugar; parar junta.
             if (occupant.folderId == null) delay(JOIN_AFTER_MS)
-            drag.joining = true
+            drag.joinAt = over
         }
         if (drag.joining) {
             Text(

@@ -55,6 +55,11 @@ private const val PREVIEW = 4
 @Composable
 private fun Folder.title() = name.ifEmpty { stringResource(R.string.folder) }
 
+/** As pastas só com o que está instalado, para as miniaturas. */
+@Composable
+internal fun installedFolders(folders: List<Folder>, apps: Map<AppKey, AppEntry>): List<Folder> =
+    remember(folders, apps) { folders.map { folder -> folder.copy(apps = folder.apps.mapNotNull { apps.keys.current(it) }) } }
+
 /** O que ocupa um lugar: um app instalado ou uma pasta. */
 @Composable
 internal fun entryAt(key: AppKey?, apps: Map<AppKey, AppEntry>): AppEntry? {
@@ -109,7 +114,7 @@ internal fun FolderPanel(
             )
             val shown = folder.apps.mapNotNull { key -> apps.keys.current(key)?.let(apps::get)?.let { key to it } }
             LazyVerticalGrid(
-                GridCells.Fixed(COLUMNS), Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                GridCells.Fixed(COLUMNS), Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(shown) { (key, app) -> FolderApp(folder.id, key, app, iconSize, onLaunch) { onTakeOut(key) } }
@@ -126,7 +131,7 @@ private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int,
     var menu by remember { mutableStateOf(false) }
     val drag = LocalHomeDrag.current
     Column(
-        Modifier.fillMaxWidth().spokenBadge(app.key).combinedClickable(
+        Modifier.fillMaxWidth().spoken(app, labelShown = true).spokenBadge(app.key).combinedClickable(
             onClick = { onLaunch(app.key) },
             onLongClick = {
                 menu = true

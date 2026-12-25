@@ -76,10 +76,10 @@ class FolderOpsTest {
 
     @Test
     fun paginasVaoAteAUltimaUsada() {
-        assertEquals(1, HomeSettings().pages)
-        assertEquals(3, HomeSettings().put(grid(2 * PAGE_SLOTS), a).pages)
+        assertEquals(1, HomeSettings().pages(setOf(a)))
+        assertEquals(3, HomeSettings().put(grid(2 * PAGE_SLOTS), a).pages(setOf(a)))
         val full = (0 until PAGE_SLOTS).fold(HomeSettings()) { h, i -> h.put(grid(i), a) }
         assertEquals(PAGE_SLOTS, full.firstFree(Slots.GRID, everyone))
-        assertEquals(GRID_PAGES, HomeSettings().put(grid(GRID_SLOTS - 1), a).pages)
+        assertEquals(GRID_PAGES, HomeSettings().put(grid(GRID_SLOTS - 1), a).pages(setOf(a)))
     }
 }

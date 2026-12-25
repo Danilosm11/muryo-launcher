@@ -35,10 +35,10 @@ import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.safety.HEALTHY_AFTER_MS
 import dev.muryo.launcher.search.SearchIndex
 import dev.muryo.launcher.settings.AddPlace
+import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.MuryoSettings
-import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.activeTheme
@@ -53,6 +53,7 @@ import dev.muryo.launcher.settings.renameFolder
 import dev.muryo.launcher.settings.resizeWidget
 import dev.muryo.launcher.settings.shownClockColor
 import dev.muryo.launcher.settings.takeOut
+import dev.muryo.launcher.settings.takeOutToHome
 import dev.muryo.launcher.ui.DragLayer
 import dev.muryo.launcher.ui.DrawerEvent
 import dev.muryo.launcher.ui.DrawerHost
@@ -83,6 +84,7 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,12 +122,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            // Depois de restaurar um backup, os números dos widgets não valem mais.
-            val saved = app.settingsStore.read()?.home?.widgets.orEmpty().map { it.id }
-            if (saved.isEmpty()) return@launch
-            val known = withContext(Dispatchers.IO) { widgets.known() } ?: return@launch
-            val lost = saved - known
-            if (lost.isNotEmpty()) updateHome { home -> lost.fold(home) { all, id -> all.removeWidget(id) } }
+            // O número de um widget deixa de valer quando o app dele sai e depois de restaurar um backup.
+            app.apps.apps.filterNotNull().collect {
+                val saved = app.settingsStore.read()?.home?.widgets.orEmpty().map { it.id }
+                if (saved.isEmpty()) return@collect
+                val known = withContext(Dispatchers.IO) { widgets.known() } ?: return@collect
+                val lost = saved - known
+                if (lost.isNotEmpty()) updateHome { home -> lost.fold(home) { all, id -> all.removeWidget(id) } }
+            }
         }
         setContent { Root() }
     }
@@ -273,7 +277,10 @@ class MainActivity : ComponentActivity() {
             is HomeEvent.RenameFolder -> updateHome { it.renameFolder(event.id, event.name) }
             is HomeEvent.MakeFolder -> updateHome { it.makeFolder(event.ref, newId()) }
             is HomeEvent.AddInto -> drawer.show(DrawerMode.Pick(event.ref, into = true))
-            is HomeEvent.TakeOut -> updateHome { it.takeOut(event.folder, event.key) }
+            is HomeEvent.TakeOut -> {
+                val installed = installed()
+                updateHome { if (event.keep) it.takeOutToHome(event.folder, event.key, installed) else it.takeOut(event.folder, event.key) }
+            }
             is HomeEvent.Move -> updateHome { it.move(event.ref, event.delta) }
             HomeEvent.AddWidget -> startActivity(Intent(this, WidgetActivity::class.java))
             is HomeEvent.MoveWidget -> updateHome { it.moveWidget(event.id, event.to) }

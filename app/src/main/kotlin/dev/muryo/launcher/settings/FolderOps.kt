@@ -40,6 +40,13 @@ fun HomeSettings.takeOut(id: String, key: AppKey): HomeSettings {
     )
 }
 
+/** Tira [key] da pasta e o põe num lugar livre perto dela ou, sem lugar ali, na tela. */
+fun HomeSettings.takeOutToHome(id: String, key: AppKey, installed: Set<AppKey>): HomeSettings {
+    val near = Slots.entries.firstOrNull { folderKey(id) in visible(it) } ?: return this
+    val out = takeOut(id, key)
+    return listOf(near, Slots.GRID).firstNotNullOfOrNull { slots -> out.firstFree(slots, installed)?.let { out.put(SlotRef(slots, it), key) } } ?: out
+}
+
 /**
  * Solta [key] em [to], vindo de um lugar ([from]), de uma pasta ([folder]) ou da gaveta.
  * Sobre uma pasta, entra nela; sobre um app com [join], os dois formam a pasta [newId]; senão, vale [drop].
@@ -57,12 +64,21 @@ fun HomeSettings.dropOn(
     if (from == to || (to.slots == Slots.GRID && to.index in covered) || (folder != null && there?.folderId == folder)) return this
     val lifted = if (folder != null) takeOut(folder, key) else this
     if (key.folderId != null || there == null || there == key || (there.folderId == null && !join)) {
+        val alone = there != null && there != key && visible(to.slots).none { it != null && installed.current(it) == key }
+        if (folder != null && alone && lifted.firstFree(to.slots, installed) == null) {
+            // Sem lugar para quem estava ali, os dois trocam: ele vai para a pasta.
+            val kept = folder(folder) ?: return this
+            return put(to, key).withFolder(kept.copy(apps = kept.apps.map { if (it == key) there else it }.filterNotNull().distinct()))
+        }
         return lifted.drop(key, from, to, installed)
     }
     val ready = if (there.folderId != null) lifted else lifted.makeFolder(to, newId)
     val target = ready.folder(there.folderId ?: newId) ?: return this
-    val joined = ready.withFolder(target.copy(apps = (target.apps + key).distinct()))
-    return if (from != null) joined.put(from, null) else joined
+    val joined = ready.withFolder(target.copy(apps = (target.apps.map { if (installed.current(it) == key) key else it } + key).distinct()))
+    // Vindo da gaveta, sai do lugar que já tinha na mesma área, como em [drop].
+    val origin = from ?: ready.visible(to.slots).indexOfFirst { it != null && installed.current(it) == key }
+        .takeIf { it >= 0 }?.let { SlotRef(to.slots, it) }
+    return if (origin != null) joined.put(origin, null) else joined
 }
 
 /** Remove pastas que não estão em nenhum lugar e lugares cuja pasta não existe. */

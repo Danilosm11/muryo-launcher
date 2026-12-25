@@ -2,9 +2,11 @@ package dev.muryo.launcher.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -17,6 +19,7 @@ import dev.muryo.launcher.R
 import dev.muryo.launcher.apps.AppOwner
 import dev.muryo.launcher.apps.AppShortcut
 import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.folderId
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Mais que isso não caberia no menu em telas pequenas. */
@@ -62,7 +65,14 @@ internal fun Modifier.badge(key: AppKey): Modifier {
 
 @Composable
 internal fun Modifier.spokenBadge(key: AppKey): Modifier {
-    val badges by LocalBadges.current
+    val badges = LocalBadges.current
+    val folders = LocalFolders.current
     val text = stringResource(R.string.has_notification)
-    return if (key.owner() in badges) semantics { stateDescription = text } else this
+    // Uma notificação de outro app não refaz este lugar.
+    val marked by remember(key, badges, folders) {
+        val apps = key.folderId?.let { id -> folders.firstOrNull { it.id == id }?.apps.orEmpty() } ?: listOf(key)
+        val owners = apps.map { it.owner() }
+        derivedStateOf { owners.any { it in badges.value } }
+    }
+    return if (marked) semantics { stateDescription = text } else this
 }

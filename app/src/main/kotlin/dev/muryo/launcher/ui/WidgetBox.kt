@@ -1,5 +1,6 @@
 package dev.muryo.launcher.ui
 
+import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -26,25 +27,30 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.muryo.launcher.R
-import dev.muryo.launcher.settings.GRID_COLUMNS
-import dev.muryo.launcher.settings.GRID_ROWS
+import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.HomeWidget
+import dev.muryo.launcher.settings.resizeWidget
+import dev.muryo.launcher.settings.stepWidget
 import dev.muryo.launcher.widgets.Widgets
 
 val LocalWidgets = staticCompositionLocalOf<Widgets?> { null }
 
 /** Um widget de outro app. Tocar é com ele; segurar abre o menu, e segurar e mover arrasta. */
 @Composable
-internal fun WidgetBox(widget: HomeWidget, onEvent: (HomeEvent) -> Unit, modifier: Modifier) {
+internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEvent) -> Unit, modifier: Modifier) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val drag = LocalHomeDrag.current
     val haptic = LocalHapticFeedback.current
     val options = stringResource(R.string.widget_options)
+    val widgets = LocalWidgets.current
+    val view = remember(widgets, widget.id) { widgets?.view(widget.id) }
+    val name = remember(view) { widgets?.name(widget.id) } ?: stringResource(R.string.widget)
     val held by rememberUpdatedState {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         menu = true
@@ -54,7 +60,12 @@ internal fun WidgetBox(widget: HomeWidget, onEvent: (HomeEvent) -> Unit, modifie
     Box(
         modifier.testTag("widget-${widget.id}")
             .graphicsLayer { alpha = if (drag?.item?.widget?.id == widget.id) 0.3f else 1f }
-            .semantics { customActions = listOf(CustomAccessibilityAction(options) { menu = true; true }) }
+            // Segurar aqui não é segurar a tela inicial, que abriria o menu dela junto.
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
+            .semantics {
+                contentDescription = name
+                customActions = listOf(CustomAccessibilityAction(options) { menu = true; true })
+            }
             .pointerInput(widget.id) {
                 awaitEachGesture {
                     // Antes do widget, que ficaria com todos os toques.
@@ -74,29 +85,40 @@ internal fun WidgetBox(widget: HomeWidget, onEvent: (HomeEvent) -> Unit, modifie
                 }
             },
     ) {
-        WidgetContent(widget)
+        WidgetContent(view)
         ItemMenu(
             open = menu,
             onDismiss = { menu = false },
             items = buildList {
                 add(MenuItem(stringResource(R.string.slot_remove)) { onEvent(HomeEvent.RemoveWidget(widget.id)) })
                 @Composable
-                fun size(label: Int, columns: Int, rows: Int, possible: Boolean) {
-                    if (possible) add(MenuItem(stringResource(label)) { onEvent(HomeEvent.ResizeWidget(widget.id, columns, rows)) })
+                fun size(label: Int, columns: Int, rows: Int) {
+                    if (home.resizeWidget(widget.id, columns, rows) != home) add(MenuItem(stringResource(label)) { onEvent(HomeEvent.ResizeWidget(widget.id, columns, rows)) })
                 }
-                size(R.string.widget_wider, 1, 0, widget.columns < GRID_COLUMNS)
-                size(R.string.widget_narrower, -1, 0, widget.columns > 1)
-                size(R.string.widget_taller, 0, 1, widget.rows < GRID_ROWS)
-                size(R.string.widget_shorter, 0, -1, widget.rows > 1)
+                size(R.string.widget_wider, 1, 0)
+                size(R.string.widget_narrower, -1, 0)
+                size(R.string.widget_taller, 0, 1)
+                size(R.string.widget_shorter, 0, -1)
+                @Composable
+                fun move(label: Int, columns: Int = 0, rows: Int = 0, pages: Int = 0) {
+                    home.stepWidget(widget.id, columns, rows, pages)?.let { to ->
+                        add(MenuItem(stringResource(label)) { onEvent(HomeEvent.MoveWidget(widget.id, to)) })
+                    }
+                }
+                move(R.string.slot_left, columns = -1)
+                move(R.string.slot_right, columns = 1)
+                move(R.string.slot_up, rows = -1)
+                move(R.string.slot_down, rows = 1)
+                move(R.string.slot_page_before, pages = -1)
+                move(R.string.slot_page_after, pages = 1)
             },
         )
     }
 }
 
 @Composable
-private fun WidgetContent(widget: HomeWidget) {
+private fun WidgetContent(view: View?) {
     val widgets = LocalWidgets.current
-    val view = remember(widgets, widget.id) { widgets?.view(widget.id) }
     if (view == null) {
         Box(Modifier.fillMaxSize().padding(4.dp).themedPanel().padding(8.dp), Alignment.Center) {
             Text(stringResource(R.string.widget_gone), color = Color(LocalColors.current.text))

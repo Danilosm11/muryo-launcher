@@ -7,6 +7,7 @@ import dev.muryo.launcher.search.sortApps
 import dev.muryo.launcher.settings.AppKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -100,14 +101,15 @@ class AppRepository(
     }
 
     /** Vazio também quando o Muryo não é o launcher padrão: o Android só mostra os atalhos a ele. */
-    suspend fun shortcuts(key: AppKey): List<AppShortcut> = withContext(Dispatchers.IO) {
+    suspend fun shortcuts(key: AppKey): List<AppShortcut> = scope.async(Dispatchers.IO) {
+        // Fora de quem chama: a leitura não para no meio, e quem chama pode desistir de esperar.
         try {
             source.shortcuts(key)
         } catch (e: RuntimeException) {
             Log.w(TAG, "Atalhos não lidos", e)
             emptyList()
         }
-    }
+    }.await()
 
     fun openShortcut(key: AppKey, id: String): Boolean {
         if (!attempt("abrir atalho") { source.startShortcut(key, id) }) return false

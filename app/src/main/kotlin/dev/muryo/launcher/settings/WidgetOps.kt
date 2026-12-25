@@ -42,8 +42,24 @@ fun HomeWidget.movedTo(to: Int): HomeWidget {
 fun HomeSettings.moveWidget(id: Int, to: Int): HomeSettings =
     widgets.firstOrNull { it.id == id }?.let { replace(it.movedTo(to)) } ?: this
 
-fun HomeSettings.resizeWidget(id: Int, columns: Int, rows: Int): HomeSettings =
-    widgets.firstOrNull { it.id == id }?.let { replace(it.copy(columns = it.columns + columns, rows = it.rows + rows)) } ?: this
+/** Cresce para a direita e para baixo ou, sem espaço ali, para o outro lado. Sem espaço nenhum, nada muda. */
+fun HomeSettings.resizeWidget(id: Int, columns: Int, rows: Int): HomeSettings {
+    val sized = widgets.firstOrNull { it.id == id }?.let { it.copy(columns = it.columns + columns, rows = it.rows + rows) } ?: return this
+    val other = sized.shifted(-columns.coerceAtLeast(0), -rows.coerceAtLeast(0))
+    return listOfNotNull(sized, other).firstOrNull(::fits)?.let(::replace) ?: this
+}
+
+/** `null` se passaria da borda da página. */
+private fun HomeWidget.shifted(columns: Int, rows: Int): HomeWidget? {
+    if (at % GRID_COLUMNS + columns < 0 || at % PAGE_SLOTS / GRID_COLUMNS + rows < 0) return null
+    return copy(at = at + columns + rows * GRID_COLUMNS).takeIf { it.valid && it.at / PAGE_SLOTS == at / PAGE_SLOTS }
+}
+
+/** Para onde o widget vai com um passo ou uma página, ou `null` se não cabe lá. */
+fun HomeSettings.stepWidget(id: Int, columns: Int = 0, rows: Int = 0, pages: Int = 0): Int? {
+    val widget = widgets.firstOrNull { it.id == id } ?: return null
+    return widget.shifted(columns, rows)?.let { it.copy(at = it.at + pages * PAGE_SLOTS) }?.takeIf(::fits)?.at
+}
 
 fun HomeSettings.removeWidget(id: Int): HomeSettings = copy(widgets = widgets.filterNot { it.id == id })
 

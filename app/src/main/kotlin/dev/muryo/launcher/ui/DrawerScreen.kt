@@ -88,6 +88,7 @@ import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.allCurrent
 import dev.muryo.launcher.settings.current
 import dev.muryo.launcher.settings.placeFor
 import dev.muryo.launcher.settings.visible
@@ -214,7 +215,8 @@ fun DrawerScreen(
         if (chosen.layout == DrawerLayout.LIST) chosen else chosen.copy(iconSizeDp = fittingIcon(chosen.iconSizeDp, room, chosen.columns))
     }
     val mode = state.mode
-    val hidden = if (mode is DrawerMode.Browse) settings.hiddenApps else emptySet()
+    val allHidden = remember(settings.hiddenApps, apps) { apps.keys.allCurrent(settings.hiddenApps) }
+    val hidden = if (mode is DrawerMode.Browse) allHidden else emptySet()
     val results = remember(state.query, index, lastOpened, hidden) {
         Trace.beginSection("search.filter")
         try {
@@ -261,10 +263,10 @@ fun DrawerScreen(
         val search = @Composable { SearchField(state) { if (state.query.isNotBlank()) results.firstOrNull()?.let { choose(it.key) } } }
         if (drawer.search == SearchPlace.TOP) search()
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (results.isEmpty() && state.query.isNotBlank()) {
+            if (results.isEmpty() && (state.query.isNotBlank() || hidden.isNotEmpty())) {
                 Text(
-                    stringResource(R.string.no_results),
-                    Modifier.align(Alignment.Center), color = Color(LocalColors.current.text),
+                    stringResource(if (state.query.isBlank()) R.string.all_hidden else R.string.no_results),
+                    Modifier.align(Alignment.Center), color = Color(LocalColors.current.text), textAlign = TextAlign.Center,
                 )
             } else {
                 Results(results, state.query, drawer) { key, content ->
@@ -396,7 +398,7 @@ private fun AppCell(
 }
 
 /** O nome escrito já basta, a não ser que falte ou que não diga de que perfil é o app. */
-private fun Modifier.spoken(app: AppEntry, labelShown: Boolean) =
+internal fun Modifier.spoken(app: AppEntry, labelShown: Boolean) =
     if (labelShown && app.spoken == app.label) this else semantics { contentDescription = app.spoken }
 
 @Composable
@@ -485,7 +487,7 @@ private fun ReplaceDialog(current: List<AppEntry?>, onDismiss: () -> Unit, onCho
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppIcon(app.key, 36)
-                        Text(app.label, Modifier.padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(app.spoken, Modifier.padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
