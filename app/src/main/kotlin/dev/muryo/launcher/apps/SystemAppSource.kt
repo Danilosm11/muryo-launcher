@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -74,7 +75,7 @@ class SystemAppSource(private val context: Context) : AppSource {
             val flags = it.activityInfo.applicationInfo.flags
             Candidate(it.activityInfo.packageName, isSystem = flags and ApplicationInfo.FLAG_SYSTEM != 0)
         }
-        return chooseDefault(packages.resolveActivity(intent, 0)?.activityInfo?.packageName, candidates)
+        return chooseDefault(packages.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName, candidates)
     }
 
     private fun AppKey.component() = ComponentName(packageName, activity)

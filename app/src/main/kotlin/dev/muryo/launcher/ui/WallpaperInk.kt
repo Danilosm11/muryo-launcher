@@ -36,11 +36,18 @@ fun darkBarIcons(drawerOpen: Boolean, wallpaperDarkText: Boolean, background: In
 private const val BLACK = 0xFF000000.toInt()
 private const val WHITE = 0xFFFFFFFF.toInt()
 
-/** O sistema diz se o wallpaper é claro o bastante para texto escuro. */
+/** Contraste mínimo entre a cor principal e o preto para ela contar como clara. */
+private const val LIGHT_WALLPAPER = 10.0
+
+/** O aviso do sistema falha em wallpapers claros com detalhes escuros; a cor principal cobre esse caso. */
+fun prefersDarkText(systemHint: Boolean, primary: Int): Boolean =
+    systemHint || contrast(primary, BLACK) >= LIGHT_WALLPAPER
+
 @Composable
 fun wallpaperPrefersDarkText(context: Context): State<Boolean> = produceState(false) {
     val manager = WallpaperManager.getInstance(context)
-    fun WallpaperColors?.darkText() = this != null && colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
+    fun WallpaperColors?.darkText() = this != null &&
+        prefersDarkText(colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0, primaryColor.toArgb())
     val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
         if (which and WallpaperManager.FLAG_SYSTEM != 0) value = colors.darkText()
     }

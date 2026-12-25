@@ -150,6 +150,14 @@ class HomeScreenTest {
     }
 
     @Test
+    fun corPrincipalClaraPedeTextoEscuro() {
+        // O A16 não marca o wallpaper creme do usuário como claro; a cor principal resolve.
+        assertTrue(prefersDarkText(systemHint = false, primary = 0xFFF4EBD9.toInt()))
+        assertTrue(prefersDarkText(systemHint = true, primary = 0xFF808080.toInt()))
+        assertTrue(!prefersDarkText(systemHint = false, primary = 0xFF45375E.toInt()))
+    }
+
+    @Test
     fun iconesDasBarrasSeguemOQueEstaAtras() {
         val dark = 0xFF14161B.toInt()
         val light = 0xFFEFF1F5.toInt()
