@@ -1,6 +1,7 @@
 package dev.muryo.launcher
 
 import android.app.Application
+import android.widget.Toast
 import dev.muryo.launcher.apps.AppRepository
 import dev.muryo.launcher.apps.SystemAppSource
 import dev.muryo.launcher.apps.UsageStore
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Guarda o que as telas compartilham. Tudo é criado só quando alguém usa. */
 class MuryoApp : Application() {
@@ -57,13 +59,20 @@ class MuryoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         safeStart = SafeStart(this)
+        // A lista de apps começa a ser lida antes de a tela existir.
+        scope.launch { apps }
     }
 
     /** As opções que valem na tela: as gravadas ou, no modo seguro, as padrão. */
     fun shown(saved: MuryoSettings, safeMode: Boolean): MuryoSettings = if (safeMode) saved.safe() else saved
 
     fun updateSettings(change: (MuryoSettings) -> MuryoSettings) {
-        scope.launch { settingsStore.update(change) }
+        scope.launch {
+            if (settingsStore.update(change)) return@launch
+            withContext(Dispatchers.Main) {
+                Toast.makeText(this@MuryoApp, R.string.save_failed, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     /** Esquece o pack desinstalado. Devolve `true` se precisou mudar. */

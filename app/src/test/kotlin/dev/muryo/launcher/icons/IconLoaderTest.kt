@@ -1,5 +1,7 @@
 package dev.muryo.launcher.icons
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
@@ -32,8 +34,10 @@ class IconLoaderTest {
     private class FakePacks(private val drawables: Map<String, Drawable>) : PackSource {
         val gate = mutableMapOf<String, CompletableDeferred<Unit>>()
         var calendar = false
+        @Volatile var waiting = false
         override suspend fun installed() = emptyList<IconPackInfo>()
         override suspend fun load(packageName: String): AppFilter? {
+            waiting = true
             gate[packageName]?.await()
             val name = "$packageName/icone"
             return when {
@@ -126,5 +130,39 @@ class IconLoaderTest {
     fun packRemovidoUsaOriginal() = runBlocking {
         assertNotNull(loader().load(app, style.copy(pack = "sumiu")))
         assertEquals(Color.GREEN, loader().load(app, style.copy(pack = "sumiu")).at(48, 48))
+    }
+
+    @Test
+    fun virarODiaMantemOsOutrosIcones() = runBlocking {
+        var today = 7
+        val loader = loader(FakePacks(mapOf("p/icone" to ColorDrawable(Color.RED)))) { today }
+        val s = style.copy(pack = "p")
+        val icon = loader.load(app, s)
+        today = 8
+        assertEquals(icon, loader.cached(app, s))
+    }
+
+    @Test
+    fun calendarioSemODiaUsaOIconeComum() = runBlocking {
+        val packs = object : PackSource {
+            override suspend fun installed() = emptyList<IconPackInfo>()
+            override suspend fun load(packageName: String) =
+                AppFilter(mapOf("com.a/com.a.Main" to "comum"), mapOf("com.a/com.a.Main" to "dia_"))
+            override fun drawable(packageName: String, name: String) = if (name == "comum") ColorDrawable(Color.RED) else null
+        }
+        assertEquals(Color.RED, loader(packs).load(app, style.copy(pack = "p")).at(48, 48))
+    }
+
+    @Test
+    fun leituraAntigaNaoVoltaDepoisDaAtualizacao() = runBlocking {
+        val packs = FakePacks(mapOf("p/icone" to ColorDrawable(Color.RED)))
+        packs.gate["p"] = CompletableDeferred()
+        val loader = loader(packs)
+        val slow = async(start = CoroutineStart.UNDISPATCHED) { loader.load(app, style.copy(pack = "p")) }
+        while (!packs.waiting) delay(5)
+        loader.invalidate("com.a")
+        packs.gate.getValue("p").complete(Unit)
+        slow.await()
+        assertNull(loader.cached(app, style.copy(pack = "p")))
     }
 }

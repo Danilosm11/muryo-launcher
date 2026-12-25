@@ -1,5 +1,6 @@
 package dev.muryo.launcher
 
+import android.content.pm.ActivityInfo
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -31,5 +32,13 @@ class ManifestTest {
             setOf("android.permission.SET_WALLPAPER", "android.permission.REQUEST_DELETE_PACKAGES"),
             permissions,
         )
+    }
+
+    @Test
+    fun asTelasFicamNaVertical() {
+        val activities = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_ACTIVITIES).activities!!
+            .filter { it.name.startsWith("dev.muryo.") }
+        assertEquals(3, activities.size)
+        for (a in activities) assertEquals(a.name, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, a.screenOrientation)
     }
 }

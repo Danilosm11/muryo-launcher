@@ -12,6 +12,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -103,7 +104,7 @@ fun ThemeSection(
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             Heading(stringResource(R.string.my_themes))
             for (theme in listOf(BuiltInTheme) + settings.themes) {
-                ThemeRow(theme, selected = theme.id == active.id, onUpdate)
+                key(theme.id) { ThemeRow(theme, selected = theme.id == active.id, onUpdate) }
             }
             ActionRow(stringResource(R.string.import_theme), stringResource(R.string.import_theme_hint), onClick = onImport)
 

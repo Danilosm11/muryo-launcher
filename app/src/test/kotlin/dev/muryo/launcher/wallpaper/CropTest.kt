@@ -33,12 +33,13 @@ class CropTest {
     }
 
     @Test
-    fun fotoGigantEReduzida() {
-        for ((w, h) in listOf(12_000 to 9_000, 8160 to 6120, 4681 to 10, 100 to 100)) {
-            val n = sampleSize(w, h, 4680)
-            assertTrue("$w×$h", (maxOf(w, h) + n - 1) / n <= 4680)
-            assertTrue("reduziu demais $w×$h", n == 1 || maxOf(w, h) / (n - 1) > 4680)
+    fun fotoGiganteEReduzidaSoOPreciso() {
+        for ((w, h) in listOf(12_000 to 9_000, 8160 to 6120, 12_000 to 2_900, 1080 to 12_000, 100 to 100)) {
+            val n = sampleSize(w, h)
+            fun pixels(by: Int) = (w / by).toLong() * (h / by)
+            assertTrue("grande demais $w×$h", pixels(n) <= MAX_PIXELS)
+            assertTrue("reduziu demais $w×$h", n == 1 || pixels(n - 1) > MAX_PIXELS)
         }
-        assertEquals(1, sampleSize(4680, 100, 4680))
+        assertEquals("captura longa fica nítida", 1, sampleSize(1080, 12_000))
     }
 }

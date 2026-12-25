@@ -1,5 +1,9 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -197,5 +201,31 @@ class HomeScreenTest {
         val texts = clock.children.flatMap { it.config[SemanticsProperties.Text] }.map { it.text }
         assertTrue("$texts", Regex("\\d{1,2}:\\d{2}").matches(texts[0]))
         assertTrue("$texts", Regex("\\p{L}+\\., \\d{1,2} de \\p{L}+\\.?").matches(texts[1]))
+    }
+
+    @Test
+    fun menuSegueOTamanhoDoTexto() {
+        settings = settings.copy(textScale = 1.4f)
+        show()
+        rule.onNodeWithContentDescription("Câmera").performTouchInput { longClick() }
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText("Remover", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertEquals(1.4f, layouts.single().layoutInput.density.fontScale, 0.01f)
+    }
+
+    @Test
+    fun botaoDeInicioFechaOMenu() {
+        var presses by mutableStateOf(0)
+        rule.setContent {
+            CompositionLocalProvider(LocalHomePresses provides presses) {
+                MuryoTheme(settings, null, null) { HomeScreen(settings, apps, onEvent = { events += it }) }
+            }
+        }
+        rule.onNodeWithContentDescription("Câmera").performTouchInput { longClick() }
+        rule.onNodeWithText("Remover").assertIsDisplayed()
+        presses++
+        rule.waitForIdle()
+        rule.onNodeWithText("Remover").assertDoesNotExist()
     }
 }

@@ -18,6 +18,7 @@ import dev.muryo.launcher.theme.blue
 import dev.muryo.launcher.theme.green
 import dev.muryo.launcher.theme.red
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -44,7 +45,7 @@ data class IconStyle(
     val sizePx: Int,
 )
 
-private const val CACHE_BYTES = 24 * 1024 * 1024
+private const val CACHE_BYTES = 32 * 1024 * 1024
 
 /** Tamanho do ícone original dentro do fundo na cor do tema. */
 private const val INNER_SCALE = 0.72f
@@ -73,22 +74,41 @@ class IconLoader(
     @Volatile private var loadedPack: LoadedPack? = null
     private val worker = Dispatchers.Default.limitedParallelism(4)
 
-    fun cached(key: AppKey, style: IconStyle): ImageBitmap? = cache.get(CacheKey(key, style, dayOfMonth()))
+    /** Aumenta a cada [invalidate], para uma leitura que começou antes não gravar o ícone antigo. */
+    private val generation = AtomicInteger()
+
+    fun cached(key: AppKey, style: IconStyle): ImageBitmap? {
+        val filter = loadedPack?.takeIf { it.packageName == style.pack }?.filter
+        return cache.get(CacheKey(key, style, filter.dayFor(key, dayOfMonth())))
+    }
+
+    /** O dia só faz parte da chave dos ícones de calendário; os outros valem para sempre. */
+    private fun AppFilter?.dayFor(key: AppKey, day: Int) = if (this != null && key.component() in calendars) day else 0
+
+    private fun AppKey.component() = "$packageName/$activity"
 
     suspend fun load(key: AppKey, style: IconStyle): ImageBitmap {
+        cached(key, style)?.let { return it }
         val day = dayOfMonth()
-        val cacheKey = CacheKey(key, style, day)
-        cache.get(cacheKey)?.let { return it }
+        val started = generation.get()
         return withContext(worker) {
             val filter = style.pack?.let { filterFor(it) }
-            val fromPack = filter?.nameFor(key, day)?.let { packs.drawable(style.pack, it) }
+            val fromPack = filter?.let { f ->
+                f.calendars[key.component()]?.let { packs.drawable(style.pack, it + day) }
+                    ?: f.icons[key.component()]?.let { packs.drawable(style.pack, it) }
+            }
             val bitmap = icons.badge(key, render(key, style, packSelected = filter != null, fromPack))
-            bitmap.asImageBitmap().also { cache.put(cacheKey, it) }
+            // Envia à placa de vídeo aqui, e não no quadro em que o ícone aparece.
+            bitmap.prepareToDraw()
+            bitmap.asImageBitmap().also {
+                if (started == generation.get()) cache.put(CacheKey(key, style, filter.dayFor(key, day)), it)
+            }
         }
     }
 
     /** Esquece os ícones de um app ou de um pack que mudou. */
     fun invalidate(packageName: String) {
+        generation.incrementAndGet()
         if (loadedPack?.packageName == packageName) loadedPack = null
         cache.snapshot().keys
             .filter { it.app.packageName == packageName || it.style.pack == packageName }
@@ -101,16 +121,12 @@ class IconLoader(
         val lock = synchronized(locks) { locks.getOrPut(packageName) { Mutex() } }
         return lock.withLock {
             loadedPack?.let { if (it.packageName == packageName) return it.filter }
-            packs.load(packageName).also { loadedPack = LoadedPack(packageName, it) }
+            val started = generation.get()
+            packs.load(packageName).also { if (started == generation.get()) loadedPack = LoadedPack(packageName, it) }
         }
     }
 
     private val locks = HashMap<String, Mutex>()
-
-    private fun AppFilter.nameFor(key: AppKey, day: Int): String? {
-        val component = "${key.packageName}/${key.activity}"
-        return calendars[component]?.let { it + day } ?: icons[component]
-    }
 
     private fun render(key: AppKey, style: IconStyle, packSelected: Boolean, fromPack: Drawable?): Bitmap {
         val size = style.sizePx

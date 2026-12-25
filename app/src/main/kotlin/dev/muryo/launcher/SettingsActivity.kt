@@ -4,7 +4,9 @@ import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -79,18 +81,26 @@ import dev.muryo.launcher.wallpaper.WallpaperPicker
 import dev.muryo.launcher.wallpaper.WallpaperPickers
 import java.io.IOException
 import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val INSTANT_MS = 500L
 
 class SettingsActivity : ComponentActivity() {
     private val app get() = application as MuryoApp
     private val roles by lazy { getSystemService(RoleManager::class.java) }
 
+    private var askedAt = 0L
     private var isDefault by mutableStateOf(true)
     private var themeResult by mutableStateOf<ImportResult?>(null)
 
-    private val askRole = registerForActivityResult(StartActivityForResult()) { checkDefault() }
+    private val askRole = registerForActivityResult(StartActivityForResult()) {
+        checkDefault()
+        // Depois de "não perguntar de novo", o Android recusa na hora, sem mostrar nada.
+        if (!isDefault && SystemClock.elapsedRealtime() - askedAt < INSTANT_MS) startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+    }
     private val pickTheme = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::readTheme) }
     private val pickFont = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::readFont) }
 
@@ -133,7 +143,8 @@ class SettingsActivity : ComponentActivity() {
             MuryoTheme(look, fonts.launcher, fonts.clock) {
                 Column(Modifier.fillMaxSize().background(Color(background)).windowInsetsPadding(WindowInsets.safeDrawing)) {
                     Header(stringResource(section?.title ?: R.string.settings)) {
-                        if (section != null) section = null else finish()
+                        // Igual ao gesto de voltar: dentro do editor de cores, volta só um passo.
+                        onBackPressedDispatcher.onBackPressed()
                     }
                     Box(Modifier.weight(1f)) { Content(section, settings, iconVersion) { section = it } }
                 }
@@ -205,7 +216,10 @@ class SettingsActivity : ComponentActivity() {
         }
     }
 
-    private fun makeDefault() = askRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+    private fun makeDefault() {
+        askedAt = SystemClock.elapsedRealtime()
+        askRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+    }
 
     private fun readTheme(uri: Uri) {
         lifecycleScope.launch {
@@ -225,8 +239,7 @@ class SettingsActivity : ComponentActivity() {
     private fun deleteFont(id: String) {
         // Primeiro ninguém mais usa a fonte; só depois o arquivo some.
         app.scope.launch {
-            app.settingsStore.update { it.deleteFont(id) }
-            app.fonts.delete(id)
+            if (app.settingsStore.update { it.deleteFont(id) }) app.fonts.delete(id)
         }
     }
 
@@ -237,15 +250,22 @@ class SettingsActivity : ComponentActivity() {
         } catch (e: IOException) {
             Log.w("Muryo", "Arquivo não lido", e)
             null
-        } catch (e: SecurityException) {
-            Log.w("Muryo", "Arquivo sem permissão", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            Log.w("Muryo", "O app de arquivos falhou", e)
             null
         }
     }
 
     private suspend fun displayName(uri: Uri): String = withContext(Dispatchers.IO) {
-        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) it.getString(0) else null
+        val name = try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        } catch (e: RuntimeException) {
+            Log.w("Muryo", "Nome do arquivo não lido", e)
+            null
         }
         name ?: uri.lastPathSegment.orEmpty()
     }

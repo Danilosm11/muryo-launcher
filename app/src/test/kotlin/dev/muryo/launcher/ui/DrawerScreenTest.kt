@@ -1,5 +1,16 @@
 package dev.muryo.launcher.ui
 
+import org.junit.Assert.assertFalse
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -167,5 +178,80 @@ class DrawerScreenTest {
         rule.onNodeWithText("Escolha um app").assertIsDisplayed()
         rule.onNodeWithText("Notas").performClick()
         assertEquals(listOf<DrawerEvent>(DrawerEvent.Picked(ref, entry("Notas").key)), events)
+    }
+
+    /** A gaveta sobre um fundo que conta os toques que chegam nele. */
+    private fun showHosted(behind: () -> Unit = {}) {
+        val index = SearchIndex(sortApps(entries))
+        rule.setContent {
+            MuryoTheme(settings, null, null) {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().clickable(onClick = behind))
+                    DrawerHost(state) {
+                        DrawerScreen(state, settings, index, entries.associateBy { it.key }, emptyMap(), onEvent = { events += it })
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun irComBuscaVaziaNaoAbreNada() {
+        show()
+        rule.onNode(hasSetTextAction()).performImeAction()
+        assertEquals(emptyList<DrawerEvent>(), events)
+    }
+
+    @Test
+    fun toqueNoVazioNaoAtravessaAGaveta() {
+        var behind = 0
+        showHosted { behind++ }
+        rule.runOnIdle { state.show() }
+        type("xyz")
+        rule.onNodeWithText("Nenhum app encontrado").performTouchInput { click(Offset(centerX, -200f)) }
+        rule.waitForIdle()
+        assertEquals(0, behind)
+    }
+
+    @Test
+    fun fecharSoLimpaDepoisDaAnimacao() {
+        showHosted()
+        rule.runOnIdle { state.show(DrawerMode.Pick(SlotRef(Slots.DOCK, 0))) }
+        type("cam")
+        rule.runOnIdle {
+            state.hide()
+            assertEquals("a lista não pode mudar enquanto desce", "cam", state.query)
+        }
+        rule.runOnIdle {
+            assertEquals("", state.query)
+            assertEquals(DrawerMode.Browse, state.mode)
+        }
+    }
+
+    @Test
+    fun tecladoSoAbreUmaVez() {
+        showHosted()
+        rule.runOnIdle { state.show(focusSearch = true) }
+        rule.runOnIdle { assertFalse(state.wantsKeyboard) }
+    }
+
+    @Test
+    fun rolagemSemDedoNaoDeixaAGavetaNoMeio() {
+        showHosted()
+        rule.runOnIdle { state.show() }
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -300f) }
+        rule.runOnIdle { assertEquals(1f, state.progress) }
+    }
+
+    @Test
+    fun trocarABuscaVoltaAoTopo() {
+        entries = (1..90).map { entry("App %02d".format(it)) }
+        show()
+        rule.onNode(hasScrollAction() and !hasSetTextAction()).performScrollToIndex(80)
+        assertFalse(shown("App 01"))
+        type("a")
+        rule.waitForIdle()
+        assertTrue(shown("App 01"))
     }
 }

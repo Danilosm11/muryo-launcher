@@ -1,9 +1,11 @@
 package dev.muryo.launcher.apps
 
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
@@ -49,6 +51,17 @@ class SystemAppSource(private val context: Context) : AppSource {
                 names.forEach(onChange)
         }
         launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
+        // Perfil de trabalho criado, removido, pausado ou retomado não passa pelo aviso acima.
+        val profiles = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = onChange("")
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MANAGED_PROFILE_ADDED)
+            addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
+            addAction(Intent.ACTION_PROFILE_ACCESSIBLE)
+            addAction(Intent.ACTION_PROFILE_INACCESSIBLE)
+        }
+        context.registerReceiver(profiles, filter, Context.RECEIVER_NOT_EXPORTED)
     }
 
     override fun start(key: AppKey, options: Bundle?) =

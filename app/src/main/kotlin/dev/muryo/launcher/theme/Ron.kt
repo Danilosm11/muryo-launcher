@@ -103,7 +103,7 @@ private class RonParser(private val text: String) {
         val start = pos
         while (pos < text.length && (text[pos].isLetterOrDigit() || text[pos] in "+-._")) pos++
         val raw = text.substring(start, pos).replace("_", "")
-        return Ron.Num(raw.toDoubleOrNull() ?: fail("número inválido '$raw'"))
+        return Ron.Num(raw.toDoubleOrNull()?.takeIf { it.isFinite() } ?: fail("número inválido '$raw'"))
     }
 
     private fun quoted(quote: Char): String {

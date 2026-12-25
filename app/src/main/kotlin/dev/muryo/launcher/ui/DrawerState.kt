@@ -37,6 +37,7 @@ class DrawerState {
 
     fun show(mode: DrawerMode = DrawerMode.Browse, focusSearch: Boolean = false) {
         this.mode = mode
+        query = ""
         wantsKeyboard = focusSearch
         open = true
         settle()
@@ -44,7 +45,6 @@ class DrawerState {
 
     fun hide() {
         open = false
-        query = ""
         wantsKeyboard = false
         settle()
     }
@@ -53,6 +53,12 @@ class DrawerState {
     fun hideNow() {
         hide()
         progress = 0f
+        closed()
+    }
+
+    /** Já fora da tela: limpar antes faria a lista mudar enquanto a gaveta desce. */
+    internal fun closed() {
+        query = ""
         mode = DrawerMode.Browse
     }
 

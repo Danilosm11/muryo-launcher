@@ -147,4 +147,22 @@ class ThemeSectionTest {
     private companion object {
         const val LOW_CONTRAST = "O texto vai ficar difícil de ler com essa cor."
     }
+
+    @Test
+    fun apagarOutroTemaNaoTrocaOQueEstaSendoRenomeado() {
+        for (name in listOf("A", "B", "C")) settings = settings.addTheme(imported.copy(id = name, name = name), activate = false)
+        show()
+        fun menu(name: String, item: String) {
+            rule.onNodeWithContentDescription("Opções de $name").performScrollTo().performClick()
+            rule.waitForIdle()
+            tap(item)
+        }
+        menu("B", "Renomear")
+        menu("A", "Apagar")
+        tap("Apagar")
+        rule.onNodeWithTag("nome").performScrollTo().performTextReplacement("Novo")
+        rule.waitForIdle()
+        scrollTap("Salvar")
+        assertEquals(listOf("Novo", "C"), settings.themes.map { it.name })
+    }
 }

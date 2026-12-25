@@ -1,10 +1,12 @@
 package dev.muryo.launcher.apps
 
+import android.util.Log
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.JsonSerializer
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -28,6 +30,11 @@ class UsageStore(file: File, scope: CoroutineScope) {
     val lastOpened: Flow<Map<AppKey, Long>> = store.data.map { list -> list.associate { it.key to it.at } }
 
     suspend fun markOpened(key: AppKey, now: Long) {
-        store.updateData { list -> (listOf(Opened(key, now)) + list.filterNot { it.key == key }).take(MAX_ENTRIES) }
+        try {
+            store.updateData { list -> (listOf(Opened(key, now)) + list.filterNot { it.key == key }).take(MAX_ENTRIES) }
+        } catch (e: IOException) {
+            // Só muda a ordem da busca: não vale interromper ninguém.
+            Log.w("Muryo", "Uso não gravado", e)
+        }
     }
 }

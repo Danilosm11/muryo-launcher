@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -33,6 +34,8 @@ interface AppSource {
 }
 
 private const val TAG = "Muryo"
+private const val FIRST_RETRY_MS = 500L
+private const val LAST_RETRY_MS = 60_000L
 
 class AppRepository(
     private val source: AppSource,
@@ -60,12 +63,17 @@ class AppRepository(
         }
         reload.trySend(Unit)
         scope.launch(Dispatchers.IO) {
+            var wait = FIRST_RETRY_MS
             for (signal in reload) {
                 try {
                     _apps.value = sortApps(source.installed().filter { it.key.packageName != ownPackage })
+                    wait = FIRST_RETRY_MS
                 } catch (e: RuntimeException) {
                     // O sistema pode recusar a leitura por um instante, como ao bloquear um perfil: mantém a lista atual.
                     Log.w(TAG, "Falha ao ler os apps", e)
+                    delay(wait)
+                    wait = (wait * 2).coerceAtMost(LAST_RETRY_MS)
+                    reload.trySend(Unit)
                 }
             }
         }

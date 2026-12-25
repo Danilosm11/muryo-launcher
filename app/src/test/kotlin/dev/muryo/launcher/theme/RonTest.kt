@@ -36,4 +36,11 @@ class RonTest {
             assertThrows(text, RonException::class.java) { parseRon(text) }
         }
     }
+
+    @Test
+    fun recusaNumeroSemValor() {
+        for (text in listOf("+NaN", "-Infinity", "1e999")) {
+            assertThrows(text, RonException::class.java) { parseRon("(a: $text)") }
+        }
+    }
 }

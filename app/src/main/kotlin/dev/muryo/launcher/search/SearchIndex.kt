@@ -28,6 +28,8 @@ fun sectionLetter(label: String): Char =
 
 /** Tudo que a busca precisa é preparado aqui; [query] só percorre a memória. */
 class SearchIndex(private val sortedApps: List<AppEntry>) {
+    val apps: List<AppKey> = sortedApps.map { it.key }
+
     private class Prepared(val app: AppEntry, val text: String)
 
     private val prepared = sortedApps.map { Prepared(it, normalize(it.label)) }

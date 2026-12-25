@@ -19,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -46,6 +48,7 @@ import dev.muryo.launcher.ui.DrawerScreen
 import dev.muryo.launcher.ui.DrawerState
 import dev.muryo.launcher.ui.HomeEvent
 import dev.muryo.launcher.ui.HomeScreen
+import dev.muryo.launcher.ui.LocalHomePresses
 import dev.muryo.launcher.ui.LocalIconLoader
 import dev.muryo.launcher.ui.LocalIconVersion
 import dev.muryo.launcher.ui.LocalWallpaperInk
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private val app get() = application as MuryoApp
     private val drawer = DrawerState()
     private var visit by mutableIntStateOf(0)
+    private var homePresses by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -87,7 +91,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Botão ou gesto de início com o launcher já aberto.
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) drawer.hide()
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            homePresses++
+            drawer.hide()
+        }
     }
 
     override fun onStart() {
@@ -143,18 +150,26 @@ class MainActivity : ComponentActivity() {
         CompositionLocalProvider(
             LocalIconLoader provides app.iconLoader,
             LocalIconVersion provides iconVersion,
+            LocalHomePresses provides homePresses,
             LocalWallpaperInk provides
                 clockInk(settings.home.clockColor, wallpaperDarkText, settings.activeTheme.colors.accent),
         ) {
             MuryoTheme(settings, fonts.launcher, fonts.clock) {
                 val height = remember { intArrayOf(1) }
                 Box(Modifier.fillMaxSize().onSizeChanged { height[0] = it.height.coerceAtLeast(1) }) {
-                    HomeScreen(
-                        settings, byKey,
-                        onEvent = ::onHomeEvent,
-                        onDrag = { drawer.drag(-it / height[0]) },
-                        onDragCancel = drawer::settle,
-                    )
+                    Box(
+                        Modifier
+                            // Coberta pela gaveta, não é desenhada nem lida pelo TalkBack.
+                            .drawWithContent { if (drawer.progress < 1f) drawContent() }
+                            .then(if (drawer.open) Modifier.clearAndSetSemantics {} else Modifier),
+                    ) {
+                        HomeScreen(
+                            settings, byKey,
+                            onEvent = ::onHomeEvent,
+                            onDrag = { drawer.drag(-it / height[0]) },
+                            onDragCancel = drawer::settle,
+                        )
+                    }
                     if (safeMode) {
                         SafeModeNotice(
                             onLeave = app.safeStart::leave,

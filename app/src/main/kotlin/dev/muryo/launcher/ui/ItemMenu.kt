@@ -16,6 +16,7 @@ class MenuItem(val label: String, val alert: Boolean = false, val action: () -> 
 fun ItemMenu(open: Boolean, onDismiss: () -> Unit, items: List<MenuItem>, offset: DpOffset = DpOffset.Zero) {
     val colors = LocalColors.current
     val width = LocalBorders.current.widthDp
+    val scaled = keepTextScale()
     DropdownMenu(
         expanded = open,
         onDismissRequest = onDismiss,
@@ -26,7 +27,7 @@ fun ItemMenu(open: Boolean, onDismiss: () -> Unit, items: List<MenuItem>, offset
     ) {
         for (item in items) {
             DropdownMenuItem(
-                text = { Text(item.label, color = Color(if (item.alert) colors.alert else colors.text)) },
+                text = { scaled { Text(item.label, color = Color(if (item.alert) colors.alert else colors.text)) } },
                 onClick = {
                     onDismiss()
                     item.action()

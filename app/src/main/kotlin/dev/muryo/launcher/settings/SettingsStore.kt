@@ -1,10 +1,12 @@
 package dev.muryo.launcher.settings
 
+import android.util.Log
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.CoroutineScope
@@ -42,7 +44,12 @@ class SettingsStore(file: File, scope: CoroutineScope) {
 
     val settings: Flow<MuryoSettings> = store.data.map { it.sanitized() }
 
-    suspend fun update(f: (MuryoSettings) -> MuryoSettings) {
+    /** Devolve `false` se não deu para gravar, como com o armazenamento cheio. */
+    suspend fun update(f: (MuryoSettings) -> MuryoSettings): Boolean = try {
         store.updateData { f(it).sanitized() }
+        true
+    } catch (e: IOException) {
+        Log.w("Muryo", "Opções não gravadas", e)
+        false
     }
 }

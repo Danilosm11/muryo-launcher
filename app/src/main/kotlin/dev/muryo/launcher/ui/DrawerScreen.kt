@@ -30,13 +30,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +52,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -80,6 +82,7 @@ import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.firstFree
 import dev.muryo.launcher.settings.visible
+import dev.muryo.launcher.ui.settings.ThemedDialog
 
 sealed interface DrawerEvent {
     data class Launch(val key: AppKey) : DrawerEvent
@@ -115,9 +118,11 @@ fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
                 state.progress = value
             }
         }
+        if (!state.open) state.closed()
     }
     BackHandler(enabled = state.open) { state.hide() }
 
+    val touching = remember { booleanArrayOf(false) }
     val closing = remember(state) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -128,7 +133,8 @@ fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y <= 0 || source != NestedScrollSource.UserInput) return Offset.Zero
+                // O TalkBack rola sem dedo: a gaveta desceria e ninguém a soltaria.
+                if (available.y <= 0 || source != NestedScrollSource.UserInput || !touching[0]) return Offset.Zero
                 state.drag(-available.y / height)
                 return available.copy(x = 0f)
             }
@@ -147,9 +153,18 @@ fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
             .onSizeChanged { height = it.height.coerceAtLeast(1) }
             .graphicsLayer { translationY = (1 - state.progress) * size.height }
             .nestedScroll(closing)
+            // Além de saber se há um dedo na tela, impede que toques no vazio cheguem à tela inicial.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) touching[0] = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                }
+            }
             .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier),
     ) { content() }
 }
+
+/** Trecho medido: da letra digitada até o quadro com o resultado. */
+private const val KEY_TO_FRAME = "search.keyToFrame"
 
 @Composable
 fun DrawerScreen(
@@ -169,11 +184,18 @@ fun DrawerScreen(
             Trace.endSection()
         }
     }
+    val view = LocalView.current
+    LaunchedEffect(state.query) {
+        // Roda antes do desenho deste quadro; o aviso vem quando ele é entregue à tela.
+        val cookie = state.query.hashCode()
+        view.viewTreeObserver.registerFrameCommitCallback { Trace.endAsyncSection(KEY_TO_FRAME, cookie) }
+    }
     val mode = state.mode
     val choose: (AppKey) -> Unit = { key ->
         onEvent(if (mode is DrawerMode.Pick) DrawerEvent.Picked(mode.ref, key) else DrawerEvent.Launch(key))
     }
-    var replacing by remember { mutableStateOf<Pair<Slots, AppKey>?>(null) }
+    PreloadIcons(index.apps, drawer.iconSizeDp)
+    var replacing by remember(LocalHomePresses.current) { mutableStateOf<Pair<Slots, AppKey>?>(null) }
     val addTo: (Slots, AppKey) -> Unit = { slots, key ->
         if (settings.home.firstFree(slots, apps.keys) != null) {
             onEvent(DrawerEvent.AddTo(slots, key))
@@ -197,7 +219,7 @@ fun DrawerScreen(
                 color = Color(LocalColors.current.text), style = MaterialTheme.typography.titleMedium,
             )
         }
-        val search = @Composable { SearchField(state) { results.firstOrNull()?.let { choose(it.key) } } }
+        val search = @Composable { SearchField(state) { if (state.query.isNotBlank()) results.firstOrNull()?.let { choose(it.key) } } }
         if (drawer.search == SearchPlace.TOP) search()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (results.isEmpty() && state.query.isNotBlank()) {
@@ -228,6 +250,18 @@ fun DrawerScreen(
 
 private fun AppKey.listKey() = "$packageName/$activity/$userSerial"
 
+/** Roda antes da medição do mesmo quadro: rolar depois mediria a lista duas vezes por letra. */
+@Composable
+private fun OnQueryChange(query: String, action: () -> Unit) {
+    val last = remember { arrayOf(query) }
+    SideEffect {
+        if (last[0] != query) {
+            last[0] = query
+            action()
+        }
+    }
+}
+
 @Composable
 private fun Results(
     results: List<AppEntry>,
@@ -237,7 +271,7 @@ private fun Results(
 ) {
     if (drawer.layout == DrawerLayout.GRID) {
         val grid = rememberLazyGridState()
-        LaunchedEffect(query) { grid.scrollToItem(0) }
+        OnQueryChange(query) { grid.requestScrollToItem(0) }
         LazyVerticalGrid(
             GridCells.Fixed(drawer.columns), Modifier.fillMaxSize(), grid,
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -249,7 +283,7 @@ private fun Results(
         }
     } else {
         val list = rememberLazyListState()
-        LaunchedEffect(query) { list.scrollToItem(0) }
+        OnQueryChange(query) { list.requestScrollToItem(0) }
         // As letras só fazem sentido na ordem alfabética, sem busca.
         val letters = remember(results, query) {
             if (query.isNotBlank()) {
@@ -284,7 +318,7 @@ private fun AppCell(
     onEvent: (DrawerEvent) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     Box(
         Modifier.fillMaxWidth().testTag("app").combinedClickable(
             onClick = { choose(key) },
@@ -346,11 +380,16 @@ private fun SearchField(state: DrawerState, onGo: () -> Unit) {
         if (state.open && state.wantsKeyboard) {
             focus.requestFocus()
             keyboard?.show()
+            // Um só pedido: soltar a gaveta depois não pode trazer o teclado de volta.
+            state.wantsKeyboard = false
         }
     }
     BasicTextField(
         value = state.query,
-        onValueChange = { state.query = it },
+        onValueChange = {
+            if (it != state.query) Trace.beginAsyncSection(KEY_TO_FRAME, it.hashCode())
+            state.query = it
+        },
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
         singleLine = true,
         textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge).copy(color = Color(colors.text)),
@@ -375,26 +414,23 @@ private fun SearchField(state: DrawerState, onGo: () -> Unit) {
 
 @Composable
 private fun ReplaceDialog(current: List<AppEntry?>, onDismiss: () -> Unit, onChoose: (Int) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = panelShape(),
-        title = { Text(stringResource(R.string.replace_which)) },
-        text = {
-            Column {
-                current.forEachIndexed { position, app ->
-                    if (app != null) {
-                        Row(
-                            Modifier.fillMaxWidth().testTag("substituir")
-                                .combinedClickable(onClick = { onChoose(position) }).padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppIcon(app.key, 36)
-                            Text(app.label, Modifier.padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
+    ThemedDialog(
+        stringResource(R.string.replace_which), stringResource(R.string.cancel),
+        onConfirm = onDismiss, onDismiss = onDismiss, cancel = false,
+    ) {
+        Column {
+            current.forEachIndexed { position, app ->
+                if (app != null) {
+                    Row(
+                        Modifier.fillMaxWidth().testTag("substituir")
+                            .combinedClickable(onClick = { onChoose(position) }).padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppIcon(app.key, 36)
+                        Text(app.label, Modifier.padding(start = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+        }
+    }
 }

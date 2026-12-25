@@ -33,7 +33,11 @@ class AppRepositoryTest {
         var failure: RuntimeException? = null
         var roles = emptyMap<DockRole, String>()
         private var listener: (String) -> Unit = {}
-        override fun installed() = list
+        @Volatile var failedReads = 0
+        override fun installed(): List<AppEntry> {
+            if (failedReads-- > 0) throw IllegalStateException("sistema ocupado")
+            return list
+        }
         override fun listen(onChange: (String) -> Unit) { listener = onChange }
         override fun start(key: AppKey, options: Bundle?) { failure?.let { throw it } }
         override fun showInfo(key: AppKey) = Unit
@@ -103,5 +107,12 @@ class AppRepositoryTest {
         test(source) { repo, _ ->
             assertEquals(listOf(phone.key, app("web", "").key, app("cam", "").key, null), repo.defaultDock())
         }
+    }
+
+    @Test
+    fun primeiraLeituraQueFalhaETentadaDeNovo() {
+        val source = FakeSource(listOf(app("a", "A")))
+        source.failedReads = 1
+        test(source) { repo, _ -> repo.waitFor("A") }
     }
 }

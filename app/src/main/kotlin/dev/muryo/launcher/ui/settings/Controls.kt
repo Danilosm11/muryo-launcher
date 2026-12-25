@@ -46,6 +46,7 @@ import dev.muryo.launcher.R
 import dev.muryo.launcher.theme.readableText
 import dev.muryo.launcher.ui.LocalBorders
 import dev.muryo.launcher.ui.LocalColors
+import dev.muryo.launcher.ui.keepTextScale
 import dev.muryo.launcher.ui.panelShape
 
 private val SIDE = 20.dp
@@ -223,21 +224,22 @@ fun ThemedDialog(
     content: @Composable () -> Unit,
 ) {
     val colors = LocalColors.current
+    val scaled = keepTextScale()
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = panelShape(),
         containerColor = Color(colors.surface),
         titleContentColor = Color(colors.text),
         textContentColor = Color(colors.text),
-        title = title?.let { { Text(it) } },
-        text = content,
+        title = title?.let { { scaled { Text(it) } } },
+        text = { scaled(content) },
         confirmButton = {
             TextButton(onConfirm, enabled = confirmEnabled) {
-                if (alert) Text(confirm, color = Color(colors.alert)) else Text(confirm)
+                scaled { if (alert) Text(confirm, color = Color(colors.alert)) else Text(confirm) }
             }
         },
         dismissButton = if (cancel) {
-            { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } }
+            { TextButton(onDismiss) { scaled { Text(stringResource(R.string.cancel)) } } }
         } else {
             null
         },

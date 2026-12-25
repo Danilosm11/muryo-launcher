@@ -93,8 +93,14 @@ class WallpaperActivity : ComponentActivity() {
 
     private val pick = registerForActivityResult(StartActivityForResult()) { result ->
         pickerOpen = false
-        val uri = result.data?.data
-        if (result.resultCode == RESULT_OK && uri != null) receive(uri) else finish()
+        val data = result.data
+        // Alguns apps respondem só pela área de transferência do intent.
+        val uri = data?.data ?: data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        when {
+            result.resultCode != RESULT_OK -> finish()
+            uri != null -> receive(uri)
+            else -> fail()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,8 +163,11 @@ class WallpaperActivity : ComponentActivity() {
                 } catch (e: IOException) {
                     Log.w(TAG, "Imagem não copiada", e)
                     false
-                } catch (e: SecurityException) {
-                    Log.w(TAG, "Imagem sem permissão", e)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RuntimeException) {
+                    // Sem permissão, ou um defeito do outro app, que chega aqui com qualquer tipo.
+                    Log.w(TAG, "O app de imagens falhou", e)
                     false
                 }
             }
@@ -167,13 +176,14 @@ class WallpaperActivity : ComponentActivity() {
     }
 
     private suspend fun showCopy() {
-        val screen = windowManager.maximumWindowMetrics.bounds
-        val maxSide = maxOf(screen.width(), screen.height()) * 2
         val image = withContext(Dispatchers.IO) {
             try {
                 ImageDecoder.decodeBitmap(ImageDecoder.createSource(copy)) { decoder, info, _ ->
-                    decoder.setTargetSampleSize(sampleSize(info.size.width, info.size.height, maxSide))
+                    decoder.setTargetSampleSize(sampleSize(info.size.width, info.size.height))
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }.let {
+                    // Imagens de 16 bits ocupam o dobro e passam do limite do que a tela desenha.
+                    if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false)
                 }
             } catch (e: IOException) {
                 Log.w(TAG, "Imagem não abriu", e)
@@ -206,9 +216,12 @@ class WallpaperActivity : ComponentActivity() {
         val source = android.graphics.Rect(
             area.left.roundToInt(), area.top.roundToInt(), area.right.roundToInt(), area.bottom.roundToInt(),
         )
-        Canvas(framed).drawBitmap(image, source, RectF(0f, 0f, width.toFloat(), height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        val canvas = Canvas(framed)
+        // O mesmo fundo da prévia, para imagens com partes transparentes.
+        canvas.drawColor(android.graphics.Color.BLACK)
+        canvas.drawBitmap(image, source, RectF(0f, 0f, width.toFloat(), height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
         val manager = WallpaperManager.getInstance(this)
-        manager.setBitmap(framed, null, true, which)
+        if (manager.setBitmap(framed, null, true, which) == 0) throw IOException("Recusado pelo sistema")
         if (which and WallpaperManager.FLAG_SYSTEM != 0) {
             val known = KnownWallpaper(manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM), isLightBehindClock(framed))
             app.settingsStore.update { it.copy(knownWallpaper = known) }
@@ -278,7 +291,7 @@ class WallpaperActivity : ComponentActivity() {
         val area = visibleRect(size, screen, zoom, center)
 
         androidx.compose.foundation.Canvas(
-            Modifier.fillMaxSize().pointerInput(image) {
+            Modifier.fillMaxSize().background(Color.Black).pointerInput(image) {
                 detectTransformGestures { _, pan, change, _ ->
                     zoom = (zoom * change).coerceIn(1f, MAX_ZOOM)
                     // Parte do que está visível, para o arraste responder na hora nas pontas.

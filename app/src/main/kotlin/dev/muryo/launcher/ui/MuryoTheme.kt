@@ -13,6 +13,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +39,14 @@ import dev.muryo.launcher.settings.ThemeColors
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.theme.contrast
 import dev.muryo.launcher.theme.readableText
+import kotlinx.coroutines.delay
 
 val LocalColors = staticCompositionLocalOf { BuiltInTheme.colors }
 val LocalBorders = staticCompositionLocalOf { BuiltInTheme.borders }
 val LocalMotion = staticCompositionLocalOf { AnimationSpeed.NORMAL }
 val LocalClockFont = staticCompositionLocalOf<FontFamily?> { null }
+
+private const val PRELOAD_DELAY_MS = 500L
 
 /** Pack e pintura escolhidos nas opções. */
 data class IconChoice(val pack: String?, val tint: Boolean)
@@ -52,6 +56,9 @@ val LocalIconLoader = staticCompositionLocalOf<IconLoader?> { null }
 
 /** Muda quando algum ícone precisa ser lido de novo. */
 val LocalIconVersion = staticCompositionLocalOf { 0 }
+
+/** Aumenta a cada volta ao início; menus abertos recomeçam fechados. */
+val LocalHomePresses = compositionLocalOf { 0 }
 
 @Composable
 fun MuryoTheme(
@@ -110,6 +117,13 @@ private fun Typography.withFont(font: FontFamily?): Typography {
     )
 }
 
+/** Menus e janelas voltam ao tamanho de texto do sistema; isto leva junto o tamanho escolhido nas opções. */
+@Composable
+fun keepTextScale(): @Composable (@Composable () -> Unit) -> Unit {
+    val density = LocalDensity.current
+    return { content -> CompositionLocalProvider(LocalDensity provides density, content = content) }
+}
+
 @Composable
 fun panelShape() = RoundedCornerShape(LocalBorders.current.cornerDp.dp)
 
@@ -124,19 +138,36 @@ fun Modifier.themedPanel(): Modifier {
 }
 
 @Composable
-fun AppIcon(key: AppKey, sizeDp: Int) {
-    val loader = LocalIconLoader.current
+private fun iconStyle(sizeDp: Int): IconStyle {
     val choice = LocalIconChoice.current
     val colors = LocalColors.current
     val corner = LocalBorders.current.cornerDp
-    val version = LocalIconVersion.current
     val sizePx = with(LocalDensity.current) { sizeDp.dp.roundToPx() }
-    val style = remember(choice, colors, corner, sizePx) {
+    return remember(choice, colors, corner, sizePx) {
         IconStyle(choice.pack, choice.tint, colors.accent, colors.surface, corner, sizePx)
     }
+}
+
+/** Desenha os ícones da gaveta com calma, para rolar e buscar sem esperar por nenhum. */
+@Composable
+fun PreloadIcons(keys: Collection<AppKey>, sizeDp: Int) {
+    val loader = LocalIconLoader.current ?: return
+    val style = iconStyle(sizeDp)
+    LaunchedEffect(loader, keys, style, LocalIconVersion.current) {
+        // A tela inicial vem primeiro.
+        delay(PRELOAD_DELAY_MS)
+        for (key in keys) loader.load(key, style)
+    }
+}
+
+@Composable
+fun AppIcon(key: AppKey, sizeDp: Int) {
+    val loader = LocalIconLoader.current
+    val version = LocalIconVersion.current
+    val style = iconStyle(sizeDp)
     var icon by remember(key, style, version) { mutableStateOf(loader?.cached(key, style)) }
-    LaunchedEffect(key, style, version) {
-        if (icon == null && loader != null) icon = loader.load(key, style)
+    if (icon == null && loader != null) {
+        LaunchedEffect(key, style, version) { icon = loader.load(key, style) }
     }
     Box(Modifier.size(sizeDp.dp)) {
         icon?.let { Image(it, contentDescription = null, Modifier.size(sizeDp.dp)) }

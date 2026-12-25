@@ -1,0 +1,3 @@
+# Compila o código do launcher na instalação, em vez de durante o uso.
+HSPLdev/muryo/launcher/**->**(**)**
+Ldev/muryo/launcher/**;

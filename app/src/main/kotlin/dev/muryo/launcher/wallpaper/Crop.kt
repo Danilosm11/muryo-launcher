@@ -6,10 +6,16 @@ import androidx.compose.ui.geometry.Size
 
 const val MAX_ZOOM = 5f
 
-/** Quanto dividir a imagem para nenhum lado passar de [maxSide]. */
-fun sampleSize(width: Int, height: Int, maxSide: Int): Int {
-    val side = maxOf(width, height)
-    return ((side + maxSide - 1) / maxSide).coerceAtLeast(1)
+const val MAX_PIXELS = 16_000_000L
+
+/**
+ * Quanto dividir a imagem para caber na memória. Limita a área e não o lado:
+ * panorâmicas e capturas longas são finas e perderiam nitidez à toa.
+ */
+fun sampleSize(width: Int, height: Int): Int {
+    var by = 1
+    while ((width / by).toLong() * (height / by) > MAX_PIXELS) by++
+    return by
 }
 
 /** Parte da imagem que aparece na tela, em pixels da imagem. Com zoom 1, a imagem só cobre a tela. */

@@ -17,12 +17,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.MaterialTheme
@@ -90,7 +92,7 @@ fun HomeScreen(
     onDragCancel: () -> Unit = {},
 ) {
     val home = settings.home
-    var menuAt by remember { mutableStateOf<Offset?>(null) }
+    var menuAt by remember(LocalHomePresses.current) { mutableStateOf<Offset?>(null) }
     var dragged by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val swipePx = with(density) { SWIPE_DISTANCE.toPx() }
@@ -113,8 +115,9 @@ fun HomeScreen(
                 },
             ),
     ) {
+        // Sem o teclado na conta: ele abre sobre a gaveta, e aqui só faria a tela se refazer escondida.
         Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (home.search == SearchPlace.TOP) SearchBar { onEvent(HomeEvent.OpenSearch) }
@@ -189,7 +192,7 @@ private fun Slot(
     onEvent: (HomeEvent) -> Unit,
     modifier: Modifier,
 ) {
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val description = app?.label ?: stringResource(R.string.add_app)
     Column(
         modifier
