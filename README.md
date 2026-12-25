@@ -7,6 +7,7 @@ Não usa internet.
 ## Baixar
 
 O APK pronto está em [Releases](https://github.com/Danilosm11/muryo-launcher/releases/latest).
+Também dá para [abrir na Komi Store](https://github-store.org/app/?repo=Danilosm11/muryo-launcher), que instala e avisa das versões novas.
 
 ## Gerar e instalar
 
