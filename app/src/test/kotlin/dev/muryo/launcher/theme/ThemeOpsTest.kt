@@ -1,5 +1,7 @@
 package dev.muryo.launcher.theme
 
+import dev.muryo.launcher.settings.LightTheme
+import dev.muryo.launcher.settings.BuiltInThemes
 import dev.muryo.launcher.settings.addFont
 import dev.muryo.launcher.settings.ImportedFont
 import dev.muryo.launcher.settings.Borders
@@ -87,5 +89,23 @@ class ThemeOpsTest {
         assertEquals(listOf("Muryo (cópia)", "Muryo (cópia) 2", "Muryo (cópia) 3"), s.themes.map { it.name })
         val font = ImportedFont("1", "Serifa")
         assertEquals(listOf("Serifa", "Serifa 2"), s.addFont(font).addFont(font.copy(id = "2")).fonts.map { it.name })
+    }
+
+    @Test
+    fun claroEEscuroVemProntosESaoLegiveis() {
+        assertEquals(listOf("Muryo", "Escuro", "Claro"), BuiltInThemes.map { it.name })
+        for (theme in BuiltInThemes) {
+            val c = theme.colors
+            for (behind in listOf(c.background, c.surface)) for (ink in listOf(c.text, c.accent, c.alert)) {
+                org.junit.Assert.assertTrue("${theme.name} ${toHex(ink)} em ${toHex(behind)}", contrast(ink, behind) >= MIN_CONTRAST)
+            }
+            val used = MuryoSettings().applyTheme(theme.id)
+            assertEquals(theme, used.activeTheme)
+            // Mudar um tema pronto cria uma cópia; o original fica.
+            val edited = used.editActiveTheme { it.copy(borders = it.borders.copy(cornerDp = 1f)) }
+            assertEquals("${theme.name} (editado)", edited.activeTheme.name)
+            assertEquals("${theme.name} (cópia)", MuryoSettings().duplicateTheme(theme.id).themes.single().name)
+        }
+        assertEquals("Claro 2", MuryoSettings().addTheme(LightTheme.copy(id = "x"), activate = false).themes.single().name)
     }
 }

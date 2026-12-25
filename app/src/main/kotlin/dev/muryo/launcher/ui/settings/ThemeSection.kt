@@ -30,11 +30,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.settings.BORDER_WIDTH_RANGE
-import dev.muryo.launcher.settings.BuiltInTheme
+import dev.muryo.launcher.settings.BuiltInThemes
 import dev.muryo.launcher.settings.CORNER_RANGE
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.MuryoTheme
 import dev.muryo.launcher.settings.ThemeColors
+import dev.muryo.launcher.settings.ThemeOrigin
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.theme.ImportResult
 import dev.muryo.launcher.theme.MIN_CONTRAST
@@ -112,7 +113,7 @@ fun ThemeSection(
         }
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             Heading(stringResource(R.string.my_themes))
-            for (theme in listOf(BuiltInTheme) + settings.themes) {
+            for (theme in BuiltInThemes + settings.themes) {
                 key(theme.id) { ThemeRow(theme, selected = theme.id == active.id, onUpdate) }
             }
             ActionRow(stringResource(R.string.import_theme), stringResource(R.string.import_theme_hint), onClick = onImport)
@@ -167,7 +168,7 @@ private enum class ThemeDialog { RENAME, DELETE }
 private fun ThemeRow(theme: MuryoTheme, selected: Boolean, onUpdate: SettingsUpdate) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<ThemeDialog?>(null) }
-    val own = theme.id != BuiltInTheme.id
+    val own = theme.origin != ThemeOrigin.BUILT_IN
 
     RadioRow(
         theme.name, selected,

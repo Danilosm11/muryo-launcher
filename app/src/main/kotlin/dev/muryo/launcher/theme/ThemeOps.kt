@@ -1,6 +1,7 @@
 package dev.muryo.launcher.theme
 
 import dev.muryo.launcher.settings.BuiltInTheme
+import dev.muryo.launcher.settings.BuiltInThemes
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.MuryoTheme
 import dev.muryo.launcher.settings.ThemeOrigin
@@ -11,10 +12,10 @@ import java.util.UUID
 private fun newId() = UUID.randomUUID().toString()
 
 fun MuryoSettings.addTheme(t: MuryoTheme, activate: Boolean): MuryoSettings =
-    copy(themes = themes + t.copy(name = uniqueName(t.name, (themes + BuiltInTheme).map { it.name })), themeId = if (activate) t.id else themeId)
+    copy(themes = themes + t.copy(name = uniqueName(t.name, (themes + BuiltInThemes).map { it.name })), themeId = if (activate) t.id else themeId)
 
 fun MuryoSettings.applyTheme(id: String): MuryoSettings =
-    if (id == BuiltInTheme.id || themes.any { it.id == id }) copy(themeId = id) else this
+    if ((themes + BuiltInThemes).any { it.id == id }) copy(themeId = id) else this
 
 fun MuryoSettings.renameTheme(id: String, name: String): MuryoSettings {
     val clean = name.trim()
@@ -23,7 +24,7 @@ fun MuryoSettings.renameTheme(id: String, name: String): MuryoSettings {
 }
 
 fun MuryoSettings.duplicateTheme(id: String): MuryoSettings {
-    val source = (themes + BuiltInTheme).firstOrNull { it.id == id } ?: return this
+    val source = (themes + BuiltInThemes).firstOrNull { it.id == id } ?: return this
     val copy = source.copy(id = newId(), name = "${source.name} (cópia)", origin = ThemeOrigin.EDITED)
     return addTheme(copy, activate = false)
 }

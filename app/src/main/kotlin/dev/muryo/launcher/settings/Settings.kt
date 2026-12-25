@@ -101,6 +101,41 @@ val BuiltInTheme = MuryoTheme(
     origin = ThemeOrigin.BUILT_IN,
 )
 
+val DarkTheme = MuryoTheme(
+    id = "escuro",
+    name = "Escuro",
+    colors = ThemeColors(
+        background = 0xFF121212.toInt(),
+        surface = 0xFF1E1E1E.toInt(),
+        surface2 = 0xFF2E2E2E.toInt(),
+        text = 0xFFECECEC.toInt(),
+        accent = 0xFF8AB4F8.toInt(),
+        border = 0xFF3C3C3C.toInt(),
+        alert = 0xFFF28B82.toInt(),
+    ),
+    borders = Borders(cornerDp = 18f, widthDp = 1f),
+    origin = ThemeOrigin.BUILT_IN,
+)
+
+val LightTheme = MuryoTheme(
+    id = "claro",
+    name = "Claro",
+    colors = ThemeColors(
+        background = 0xFFF6F6F8.toInt(),
+        surface = 0xFFFFFFFF.toInt(),
+        surface2 = 0xFFE4E5EA.toInt(),
+        text = 0xFF1B1B1F.toInt(),
+        accent = 0xFF1A5FD0.toInt(),
+        border = 0xFFCFD1D8.toInt(),
+        alert = 0xFFB3261E.toInt(),
+    ),
+    borders = Borders(cornerDp = 18f, widthDp = 1f),
+    origin = ThemeOrigin.BUILT_IN,
+)
+
+/** Os que já vêm no app. */
+val BuiltInThemes = listOf(BuiltInTheme, DarkTheme, LightTheme)
+
 /** O que se sabe do wallpaper aplicado pelo Muryo; [id] é o número que o sistema deu a ele. */
 @Serializable
 data class KnownWallpaper(val id: Int, val light: Boolean)
@@ -109,7 +144,7 @@ data class KnownWallpaper(val id: Int, val light: Boolean)
 data class MuryoSettings(
     val home: HomeSettings = HomeSettings(),
     val drawer: DrawerSettings = DrawerSettings(),
-    /** Temas importados e editados. O embutido não entra aqui. */
+    /** Temas importados e editados. Os que vêm no app não entram aqui. */
     val themes: List<MuryoTheme> = emptyList(),
     val themeId: String = BuiltInTheme.id,
     val iconPack: String? = null,
@@ -125,7 +160,7 @@ data class MuryoSettings(
 )
 
 val MuryoSettings.activeTheme: MuryoTheme
-    get() = themes.firstOrNull { it.id == themeId } ?: BuiltInTheme
+    get() = (themes + BuiltInThemes).firstOrNull { it.id == themeId } ?: BuiltInTheme
 
 val DOCK_RANGE = 3..6
 val COLUMN_RANGE = 3..6
