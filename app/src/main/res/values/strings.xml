@@ -154,6 +154,7 @@
     <string name="badges_hint">O Android pede para você dar acesso às notificações. O Muryo só vê quais apps têm alguma.</string>
     <string name="shortcut_failed">Não foi possível abrir este atalho</string>
     <string name="folder">Pasta</string>
+    <string name="name_folder">Toque para dar um nome</string>
     <string name="folder_name">Nome da pasta</string>
     <string name="make_folder">Criar pasta</string>
     <string name="take_out">Tirar da pasta</string>

@@ -124,7 +124,7 @@ sealed interface HomeEvent {
     data class MoveWidget(val id: Int, val to: Int) : HomeEvent
     data class ResizeWidget(val id: Int, val columns: Int, val rows: Int) : HomeEvent
     data class RemoveWidget(val id: Int) : HomeEvent
-    data class OpenFolder(val id: String) : HomeEvent
+    data class OpenFolder(val id: String, val from: Rect? = null) : HomeEvent
     data class AskFolderName(val id: String) : HomeEvent
     data class RenameFolder(val id: String, val name: String) : HomeEvent
     data class MakeFolder(val ref: SlotRef) : HomeEvent
@@ -160,17 +160,21 @@ fun HomeScreen(
     val swipePx = with(density) { SWIPE_DISTANCE.toPx() }
     val screenName = stringResource(R.string.section_home)
     val openDrawer = stringResource(R.string.open_drawer)
-    var folderOpen by remember(homePresses) { mutableStateOf<String?>(null) }
+    var folderShown by remember { mutableStateOf<HomeEvent.OpenFolder?>(null) }
+    var folderOpen by remember(homePresses) { mutableStateOf(false) }
     var naming by remember(homePresses) { mutableStateOf<String?>(null) }
     val send: (HomeEvent) -> Unit = { event ->
         when (event) {
-            is HomeEvent.OpenFolder -> folderOpen = event.id
+            is HomeEvent.OpenFolder -> {
+                folderShown = event
+                folderOpen = true
+            }
             is HomeEvent.AskFolderName -> naming = event.id
             else -> onEvent(event)
         }
     }
     val dragging = LocalHomeDrag.current?.item != null
-    LaunchedEffect(dragging) { if (dragging) folderOpen = null }
+    LaunchedEffect(dragging) { if (dragging) folderOpen = false }
 
     Box(
         Modifier
@@ -231,12 +235,12 @@ fun HomeScreen(
             }
         }
     }
-    folderOpen?.let { id -> settings.home.folders.firstOrNull { it.id == id } }?.let { folder ->
+    folderShown?.let { shown -> settings.home.folders.firstOrNull { it.id == shown.id } }?.let { folder ->
         FolderPanel(
             folder, settings.drawer.iconSizeDp.coerceAtMost(56), apps,
-            onClose = { folderOpen = null },
+            onClose = { folderOpen = false },
             onLaunch = {
-                folderOpen = null
+                folderShown = null
                 onEvent(HomeEvent.Launch(it))
             },
             onTakeOut = { onEvent(HomeEvent.TakeOut(folder.id, it, keep = true)) },
@@ -244,10 +248,13 @@ fun HomeScreen(
                 val ref = Slots.entries.firstNotNullOfOrNull { slots ->
                     settings.home.visible(slots).indexOf(folderKey(folder.id)).takeIf { it >= 0 }?.let { SlotRef(slots, it) }
                 }
-                folderOpen = null
+                folderShown = null
                 if (ref != null) onEvent(HomeEvent.AddInto(ref))
             },
             onRename = { naming = folder.id },
+            open = folderOpen,
+            origin = folderShown?.from,
+            onClosed = { folderShown = null },
         )
     }
     naming?.let { id -> settings.home.folders.firstOrNull { it.id == id } }?.let { folder ->
@@ -432,6 +439,7 @@ private fun Slot(
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val description = app?.spoken ?: stringResource(R.string.add_app)
     val folder = app?.key?.folderId
+    val icon = remember { arrayOfNulls<Rect>(1) }
     val drag = LocalHomeDrag.current
     Column(
         modifier
@@ -444,7 +452,7 @@ private fun Slot(
                     onEvent(
                         when {
                             app == null -> HomeEvent.PickFor(ref)
-                            folder != null -> HomeEvent.OpenFolder(folder)
+                            folder != null -> HomeEvent.OpenFolder(folder, icon[0])
                             else -> HomeEvent.Launch(app.key)
                         },
                     )
@@ -461,7 +469,7 @@ private fun Slot(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (app != null) {
-            AppIcon(app.key, iconSize)
+            Box(Modifier.onGloballyPositioned { icon[0] = it.boundsInRoot() }) { AppIcon(app.key, iconSize) }
         } else {
             Box(Modifier.size(iconSize.dp), Alignment.Center) {
                 // O dock tem o fundo do tema; a fileira fica direto sobre o wallpaper.

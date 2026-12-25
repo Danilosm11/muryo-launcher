@@ -15,7 +15,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.1-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.2-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
@@ -36,7 +36,8 @@ O número no nome do arquivo é a versão, definida no começo de `app/build.gra
 - Segure um app e arraste para onde quiser: dock, fileira ou qualquer lugar livre da tela inicial.
   Também funciona a partir da gaveta. Solte em "Remover" para tirar da tela.
 - Segure sem arrastar para abrir o menu com os botões de mover, trocar e remover.
-- Pare um app em cima de outro por um instante para juntar os dois numa pasta; solte logo para trocar de lugar.
+- Solte um app em cima de outro para juntar os dois numa pasta; solte entre os ícones para trocar de lugar.
+- Toque na pasta para abrir. Toque no alto dela para dar um nome, ou deixe sem nada escrito.
 - Leve um app até a beirada da tela para passar de página. Cabem cinco.
 - Segure um espaço vazio e toque em "Adicionar widget"; segure o widget para mover, mudar o tamanho ou remover.
 - Em Configurações, Ícones, escolha o formato dos ícones e a luz ou sombra atrás das letras.

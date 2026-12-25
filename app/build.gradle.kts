@@ -7,8 +7,8 @@ plugins {
 }
 
 // Suba os dois a cada versão instalada; o nome vai para o arquivo do APK.
-val appVersion = "1.1"
-val appVersionCode = 11
+val appVersion = "1.2"
+val appVersionCode = 12
 
 base { archivesName = "muryo-launcher-$appVersion" }
 

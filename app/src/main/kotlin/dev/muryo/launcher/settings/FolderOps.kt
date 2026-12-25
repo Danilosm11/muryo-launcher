@@ -2,7 +2,7 @@ package dev.muryo.launcher.settings
 
 import kotlinx.serialization.Serializable
 
-/** [name] vazio aparece como "Pasta". */
+/** [name] vazio não aparece na tela: a pasta fica sem nada escrito. */
 @Serializable
 data class Folder(val id: String, val name: String, val apps: List<AppKey>)
 

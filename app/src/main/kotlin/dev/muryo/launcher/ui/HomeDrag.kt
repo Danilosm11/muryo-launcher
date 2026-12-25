@@ -1,5 +1,7 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,13 +12,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -49,7 +51,7 @@ import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.cells
 import dev.muryo.launcher.settings.folderId
 import dev.muryo.launcher.settings.movedTo
-import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /** App no dedo. [from] é o lugar e [folder] a pasta de onde ele saiu; sem os dois, veio da gaveta. Um [widget] não tem [key]. */
 data class DragItem(val key: AppKey?, val from: SlotRef?, val folder: String? = null, val widget: HomeWidget? = null)
@@ -69,10 +71,8 @@ class HomeDrag {
     internal val occupants = HashMap<SlotRef, AppKey?>()
 
     /** Se soltar agora junta os dois apps numa pasta. */
-    val joining: Boolean get() = joinAt.let { it != null && it == target }
+    val joining: Boolean get() = joinAt != null
 
-    /** O lugar onde o dedo parou. Vale só enquanto ele está lá. */
-    internal var joinAt by mutableStateOf<SlotRef?>(null)
     internal var removeArea = Rect.Zero
 
     val removable: Boolean get() = item?.let { it.from != null || it.folder != null || it.widget != null } == true
@@ -83,6 +83,16 @@ class HomeDrag {
     val target: SlotRef? by derivedStateOf {
         val at = finger
         if (item == null || removing) null else places.entries.firstOrNull { it.value.contains(at) }?.key
+    }
+
+    /** O app ou a pasta sob o dedo que receberia o app: vale em cima do ícone; ao lado dele, os dois trocam de lugar. */
+    val joinAt: SlotRef? by derivedStateOf {
+        val key = item?.key?.takeIf { it.folderId == null }
+        val to = target?.takeIf { it != item?.from }
+        val there = occupants[to]
+        val place = places[to]
+        if (key == null || there == null || there == key || place == null) return@derivedStateOf null
+        to.takeIf { there.folderId != null || abs(finger.x - place.center.x) <= place.width * JOIN_ZONE }
     }
 
     /** Onde o widget cairia: o dedo segura o meio dele. */
@@ -115,7 +125,6 @@ class HomeDrag {
     fun cancel() {
         armed = null
         item = null
-        joinAt = null
     }
 
     internal fun onPointer(event: PointerEvent, slop: Float, onStart: (SlotRef?) -> Unit, onEvent: (HomeEvent) -> Unit) {
@@ -175,11 +184,12 @@ fun Modifier.dropTarget(ref: SlotRef, occupant: AppKey? = null): Modifier {
     val corner = LocalBorders.current.cornerDp.dp
     SideEffect { drag.occupants[ref] = occupant }
     DisposableEffect(drag, ref) { onDispose { drag.places.remove(ref) } }
+    val join by animateFloatAsState(if (drag.joinsAt(ref)) 1f else 0f, tween((JOIN_MILLIS * LocalMotion.current.factor).toInt()), label = "juntar")
     return onGloballyPositioned { drag.places[ref] = it.boundsInRoot() }.drawBehind {
-        if (!drag.marks(ref)) return@drawBehind
+        if (!drag.marks(ref) && join == 0f) return@drawBehind
         val color = if (ref.slots == Slots.DOCK) accent else ink
-        if (drag.joining) {
-            drawCircle(color.copy(alpha = 0.6f), size.minDimension / 2)
+        if (join > 0f) {
+            drawCircle(color.copy(alpha = 0.6f * join), size.minDimension / 2 * (0.6f + 0.4f * join))
         } else {
             drawRoundRect(color.copy(alpha = 0.3f), cornerRadius = CornerRadius(corner.toPx()))
         }
@@ -187,7 +197,14 @@ fun Modifier.dropTarget(ref: SlotRef, occupant: AppKey? = null): Modifier {
 }
 
 private const val LIFTED = 1.2f
-private const val JOIN_AFTER_MS = 600L
+private const val JOIN_MILLIS = 160
+
+/** Que parte da largura do lugar, para cada lado do meio, conta como em cima do ícone. */
+private const val JOIN_ZONE = 0.3f
+
+/** Só avisa quando a resposta muda, e não a cada movimento do dedo. */
+@Composable
+private fun HomeDrag.joinsAt(ref: SlotRef): Boolean = remember(this, ref) { derivedStateOf { joinAt == ref } }.value
 
 /** Fica por fora da tela inicial e da gaveta. [onStart] diz de onde o app saiu. */
 @Composable
@@ -212,15 +229,6 @@ fun DragLayer(
     ) {
         content()
         val item = drag.item ?: return@Box
-        val over = drag.target
-        LaunchedEffect(over) {
-            drag.joinAt = null
-            val occupant = over?.takeIf { it != item.from }?.let { drag.occupants[it] }
-            if (occupant == null || item.key == null || item.key.folderId != null || occupant == item.key) return@LaunchedEffect
-            // Passar rápido por cima troca de lugar; parar junta.
-            if (occupant.folderId == null) delay(JOIN_AFTER_MS)
-            drag.joinAt = over
-        }
         if (drag.joining) {
             Text(
                 stringResource(R.string.join_hint),

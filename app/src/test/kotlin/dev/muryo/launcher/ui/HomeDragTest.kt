@@ -6,7 +6,9 @@ import dev.muryo.launcher.settings.makeFolder
 import dev.muryo.launcher.settings.PAGE_SLOTS
 import dev.muryo.launcher.settings.Folder
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import dev.muryo.launcher.settings.AnimationSpeed
 import androidx.compose.ui.test.longClick
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -167,16 +170,72 @@ class HomeDragTest {
         show()
     }
 
+    private val panel get() = rule.onNodeWithTag("pasta", useUnmergedTree = true)
+
     @Test
-    fun pararEmCimaDeOutroAppCriaPasta() {
+    fun soltarEmCimaDeOutroAppCriaPastaNaHora() {
         show()
+        val mapas = center(rule.onNodeWithContentDescription("Mapas"))
         hold(center(rule.onNodeWithContentDescription("Agenda")))
-        moveTo(center(rule.onNodeWithContentDescription("Mapas")))
-        assertFalse(drag.joining)
-        rule.mainClock.advanceTimeBy(1_000)
+        moveTo(mapas)
+        assertTrue(drag.joining)
         rule.onNodeWithText("Solte para juntar numa pasta").assertIsDisplayed()
         lift()
         assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 1), join = true)), events)
+    }
+
+    @Test
+    fun soltarAoLadoDoIconeTrocaDeLugar() {
+        show()
+        val mapas = rule.onNodeWithContentDescription("Mapas").fetchSemanticsNode().boundsInRoot
+        hold(center(rule.onNodeWithContentDescription("Agenda")))
+        moveTo(Offset(mapas.right - mapas.width * 0.08f, mapas.center.y))
+        assertFalse(drag.joining)
+        lift()
+        assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 1))), events)
+    }
+
+    @Test
+    fun pastaCresceDoIconeEVoltaParaEle() {
+        showFolder()
+        val icon = center(rule.onNodeWithContentDescription("Jogos"))
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription("Jogos").performClick()
+        rule.mainClock.advanceTimeBy(60)
+        val early = panel.fetchSemanticsNode().boundsInRoot
+        rule.mainClock.advanceTimeBy(1_000)
+        val open = panel.fetchSemanticsNode().boundsInRoot
+        assertTrue("$early $open", early.width < open.width * 0.8f)
+        assertTrue("nasce perto do ícone", (early.center - icon).getDistance() < (open.center - icon).getDistance())
+        // Tocar fora fecha, também aos poucos.
+        touch { click(Offset(20f, 200f)) }
+        rule.mainClock.advanceTimeBy(100)
+        assertTrue(panel.fetchSemanticsNode().boundsInRoot.width < open.width)
+        rule.mainClock.advanceTimeBy(1_000)
+        panel.assertDoesNotExist()
+    }
+
+    @Test
+    fun semAnimacaoAPastaAbreEFechaNaHora() {
+        settings = settings.copy(animation = AnimationSpeed.OFF)
+        showFolder()
+        rule.onNodeWithContentDescription("Jogos").performClick()
+        panel.assertIsDisplayed()
+        touch { click(Offset(20f, 200f)) }
+        rule.waitForIdle()
+        panel.assertDoesNotExist()
+    }
+
+    @Test
+    fun pastaSemNomeNaoMostraTexto() {
+        settings = settings.copy(
+            home = HomeSettings(dockApps = listOf(null)).put(SlotRef(Slots.GRID, 0), agenda).makeFolder(SlotRef(Slots.GRID, 0), "p"),
+        )
+        show()
+        rule.onNodeWithText("Pasta").assertDoesNotExist()
+        // Quem usa o TalkBack ainda ouve o que é.
+        rule.onNodeWithContentDescription("Pasta").performClick()
+        rule.onNodeWithText("Toque para dar um nome").assertIsDisplayed().assertHasClickAction()
     }
 
     @Test
@@ -194,7 +253,7 @@ class HomeDragTest {
         rule.onNodeWithContentDescription("Jogos").performClick()
         hold(center(rule.onNodeWithText("Notas")))
         moveTo(cell)
-        rule.onNodeWithTag("pasta").assertDoesNotExist()
+        panel.assertDoesNotExist()
         lift()
         assertEquals(listOf<HomeEvent>(HomeEvent.Drop(entries[2].key, null, SlotRef(Slots.GRID, 1), folder = "p")), events)
     }
@@ -279,18 +338,15 @@ class HomeDragTest {
     }
 
     @Test
-    fun soltarLogoAoChegarEmOutroAppNaoJunta() {
+    fun valeOAppSobODedoAoSoltar() {
         settings = MuryoSettings(home = HomeSettings(dockApps = entries.take(3).map { it.key }))
         show()
         val notas = center(rule.onNodeWithContentDescription("Notas"))
         hold(center(rule.onNodeWithContentDescription("Agenda")))
         moveTo(center(rule.onNodeWithContentDescription("Mapas")))
-        rule.mainClock.advanceTimeBy(800)
-        rule.waitForIdle()
-        assertTrue(drag.joining)
-        // O dedo sai já em cima de outro app, sem ter parado nele.
+        // O dedo sai já em cima de outro app.
         touch { updatePointerTo(0, notas); up() }
         rule.waitForIdle()
-        assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 2))), events)
+        assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 2), join = true)), events)
     }
 }
