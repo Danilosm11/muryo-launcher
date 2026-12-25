@@ -91,10 +91,6 @@ class LayoutSettingsTest {
         assertEquals(5, settings.drawer.columns)
         tap("Mostrar nomes")
         assertEquals(false, settings.drawer.showLabels)
-        rule.onNodeWithContentDescription("Tamanho do ícone").performScrollTo()
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(60f) }
-        rule.waitForIdle()
-        assertEquals(60, settings.drawer.iconSizeDp)
         tap("Lista por letra")
         assertEquals(DrawerLayout.LIST, settings.drawer.layout)
     }
@@ -142,5 +138,18 @@ class LayoutSettingsTest {
         rule.waitForIdle()
         rule.onNodeWithText("Definir como launcher padrão").assertDoesNotExist()
         assertTrue(settings == MuryoSettings())
+    }
+
+    @Test
+    fun tamanhoEEspacoDosIconesGravam() {
+        show { IconSection(settings, update, emptyList()) }
+        fun slide(name: String, to: Float) {
+            rule.onNodeWithContentDescription(name).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(to) }
+            rule.waitForIdle()
+        }
+        slide("Tamanho do ícone", 60f)
+        assertEquals(60, settings.drawer.iconSizeDp)
+        slide("Espaço entre os ícones", 0.25f)
+        assertEquals(0.25f, settings.iconSpacing, 0.01f)
     }
 }

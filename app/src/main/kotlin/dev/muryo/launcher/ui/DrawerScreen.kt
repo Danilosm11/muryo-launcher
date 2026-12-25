@@ -1,5 +1,6 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.spaced
 import android.os.Trace
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -193,6 +194,9 @@ fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
 private const val SIDE = 16
 private const val ICON_GAP = 14
 
+/** O menor espaço entre dois ícones, em dp. */
+private const val TIGHT_GAP = 14f
+
 /** Com muitas colunas e ícones grandes, o ícone encolhe para não encostar no vizinho. Tudo em dp. */
 internal fun fittingIcon(size: Int, width: Int, columns: Int): Int = size.coerceAtMost(width / columns - ICON_GAP)
 
@@ -269,7 +273,7 @@ fun DrawerScreen(
                     Modifier.align(Alignment.Center), color = Color(LocalColors.current.text), textAlign = TextAlign.Center,
                 )
             } else {
-                Results(results, state.query, state.visits, drawer) { key, content ->
+                Results(results, state.query, state.visits, drawer, settings, room) { key, content ->
                     AppCell(key, browse = mode is DrawerMode.Browse, rowAvailable, choose, addTo, onEvent, content)
                 }
             }
@@ -309,6 +313,8 @@ private fun Results(
     query: String,
     visits: Int,
     drawer: DrawerSettings,
+    settings: MuryoSettings,
+    room: Int,
     cell: @Composable (AppKey, @Composable () -> Unit) -> Unit,
 ) {
     if (drawer.layout == DrawerLayout.GRID) {
@@ -316,8 +322,10 @@ private fun Results(
         OnQueryChange(query to visits) { grid.requestScrollToItem(0) }
         LazyVerticalGrid(
             GridCells.Fixed(drawer.columns), Modifier.fillMaxSize(), grid,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(settings.spaced(4f, 14f).dp),
+            contentPadding = PaddingValues(
+                horizontal = ((room - settings.spaced(drawer.columns * (drawer.iconSizeDp + TIGHT_GAP), room.toFloat())) / 2).dp, vertical = 4.dp,
+            ),
         ) {
             items(results, key = { it.key.listKey() }, contentType = { "app" }) { app ->
                 cell(app.key) { GridItem(app, drawer) }
@@ -344,7 +352,7 @@ private fun Results(
                         Modifier.width(28.dp), color = Color(LocalColors.current.accent),
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    cell(app.key) { ListItem(app, drawer) }
+                    cell(app.key) { ListItem(app, drawer, settings.spaced(2f, 8f)) }
                 }
             }
         }
@@ -420,8 +428,8 @@ private fun GridItem(app: AppEntry, drawer: DrawerSettings) {
 }
 
 @Composable
-private fun ListItem(app: AppEntry, drawer: DrawerSettings) {
-    Row(Modifier.fillMaxWidth().spoken(app, labelShown = true).spokenBadge(app.key).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun ListItem(app: AppEntry, drawer: DrawerSettings, gap: Float) {
+    Row(Modifier.fillMaxWidth().spoken(app, labelShown = true).spokenBadge(app.key).padding(vertical = gap.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(app.key, drawer.iconSizeDp)
         Text(
             app.label, Modifier.padding(start = 16.dp),

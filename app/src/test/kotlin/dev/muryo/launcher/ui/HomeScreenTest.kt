@@ -1,5 +1,6 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.put
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -308,5 +309,33 @@ class HomeScreenTest {
         assertTrue(alpha(0.2f).alpha < alpha(0.5f).alpha && alpha(0.5f).alpha < alpha(1f).alpha)
         // A cor das letras não muda.
         assertEquals(ink.color, ink.withShadow(TextShadow.DARK, 1f).color)
+    }
+
+    /** Distância entre os meios de dois apps, em pixels. */
+    private fun gap(a: String, b: String): Offset {
+        fun center(name: String) = rule.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot.center
+        return center(b) - center(a)
+    }
+
+    @Test
+    fun menosEspacoJuntaOsIconesSemEncostar() {
+        settings = MuryoSettings(
+            home = HomeSettings(dockApps = entries.take(2).map { it.key })
+                .put(SlotRef(Slots.GRID, 0), entries[2].key).put(SlotRef(Slots.GRID, 7), entries[3].key),
+        )
+        show()
+        val wideGrid = gap("E-mail", "Galeria")
+        val wideDock = gap("Agenda", "Câmera")
+        settings = settings.copy(iconSpacing = 0f)
+        rule.waitForIdle()
+        val grid = gap("E-mail", "Galeria")
+        val dock = gap("Agenda", "Câmera")
+        val icon = settings.drawer.iconSizeDp * 2.625f
+        assertTrue("$wideGrid $grid", grid.x < wideGrid.x && grid.y < wideGrid.y && grid.x > 3 * icon && grid.y > icon)
+        assertTrue("$wideDock $dock", dock.x < wideDock.x && dock.x > icon)
+        // A grade continua no meio da tela.
+        val first = rule.onNodeWithTag("grade-0").fetchSemanticsNode().boundsInRoot
+        val last = rule.onNodeWithTag("grade-3").fetchSemanticsNode().boundsInRoot
+        assertEquals(first.left, rule.onRoot().fetchSemanticsNode().size.width - last.right, 4f)
     }
 }

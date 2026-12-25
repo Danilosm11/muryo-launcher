@@ -403,4 +403,15 @@ class DrawerScreenTest {
         rule.runOnIdle { badges.value = emptySet() }
         rule.onNode(told).assertDoesNotExist()
     }
+
+    @Test
+    fun menosEspacoJuntaOsAppsDaGaveta() {
+        fun left(name: String) = rule.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.center.x
+        fun gap() = left("Câmera") - left("Calculadora")
+        show()
+        val wide = gap()
+        settings = settings.copy(iconSpacing = 0f)
+        rule.waitForIdle()
+        assertTrue("$wide ${gap()}", gap() < wide && gap() > 0)
+    }
 }

@@ -173,7 +173,12 @@ data class MuryoSettings(
     val textShadow: TextShadow = TextShadow.AUTO,
     /** De quase nada (0) a bem forte (1). */
     val shadowStrength: Float = 0.5f,
+    /** De ícones quase encostados (0) a espalhados pela tela toda (1). */
+    val iconSpacing: Float = 1f,
 )
+
+/** Entre [tight], o menor espaço que serve, e [full], o que há na tela. */
+fun MuryoSettings.spaced(tight: Float, full: Float): Float = if (tight >= full) full else tight + (full - tight) * iconSpacing
 
 val MuryoSettings.activeTheme: MuryoTheme
     get() = (themes + BuiltInThemes).firstOrNull { it.id == themeId } ?: BuiltInTheme
@@ -207,6 +212,7 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
     },
     textScale = textScale.coerceIn(TEXT_SCALE_RANGE),
     shadowStrength = shadowStrength.coerceIn(0f, 1f),
+    iconSpacing = iconSpacing.coerceIn(0f, 1f),
 )
 
 fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts, knownWallpaper = knownWallpaper, hiddenApps = hiddenApps)

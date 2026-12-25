@@ -1,5 +1,7 @@
 package dev.muryo.launcher.widgets
 
+import dev.muryo.launcher.settings.spaced
+import dev.muryo.launcher.settings.MuryoSettings
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -66,6 +68,7 @@ import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.settings.Heading
 import dev.muryo.launcher.ui.settings.Hint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -124,7 +127,7 @@ class WidgetActivity : ComponentActivity() {
                 isAppearanceLightNavigationBars = darkIcons
             }
         }
-        val choices by produceState<List<Choice>?>(null) { value = withContext(Dispatchers.IO) { choices() } }
+        val choices by produceState<List<Choice>?>(null) { value = withContext(Dispatchers.IO) { choices(settings) } }
         MuryoTheme(settings, fonts.launcher, fonts.clock) {
             Column(Modifier.fillMaxSize().background(Color(background)).windowInsetsPadding(WindowInsets.safeDrawing)) {
                 val ink = Color(LocalColors.current.text)
@@ -165,11 +168,12 @@ class WidgetActivity : ComponentActivity() {
         }
     }
 
-    private fun choices(): List<Choice> {
+    private fun choices(settings: MuryoSettings): List<Choice> {
+        val icon = settings.drawer.iconSizeDp + 10f
         val screen = resources.configuration
-        val cellWidth = (screen.screenWidthDp - 32f) / GRID_COLUMNS
+        val cellWidth = settings.spaced(icon, (screen.screenWidthDp - 32f) / GRID_COLUMNS)
         // O espaço entre o relógio e o dock é pouco mais da metade da tela.
-        val cellHeight = screen.screenHeightDp * 0.55f / GRID_ROWS
+        val cellHeight = settings.spaced(icon + if (settings.home.rowLabels) 24 else 0, screen.screenHeightDp * 0.55f / GRID_ROWS)
         val density = resources.displayMetrics.density
         return getSystemService(UserManager::class.java).userProfiles.flatMap { user ->
             try {
@@ -243,7 +247,8 @@ class WidgetActivity : ComponentActivity() {
     private fun add() {
         val id = pending
         lifecycleScope.launch {
-            val choice = withContext(Dispatchers.IO) { choices() }.let { all ->
+            val settings = app.settingsStore.settings.first()
+            val choice = withContext(Dispatchers.IO) { choices(settings) }.let { all ->
                 val info = manager.getAppWidgetInfo(id)
                 all.firstOrNull { it.info.provider == info?.provider && it.info.profile == info?.profile }
             } ?: return@launch fail(null)

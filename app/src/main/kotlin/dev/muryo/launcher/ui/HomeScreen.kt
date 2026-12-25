@@ -1,5 +1,7 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.spaced
+import androidx.compose.foundation.layout.width
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -288,12 +290,14 @@ private fun SlotRow(
         // Com muitos apps e ícones grandes, o ícone encolhe para caber.
         val room = ((maxWidth.value - 12) / keys.size - 4).toInt()
         val iconSize = settings.drawer.iconSizeDp.coerceAtMost(room)
-        Row(modifier.fillMaxWidth()) {
+        // A largura de sobra fica dos lados, com os ícones juntos no meio.
+        val place = settings.spaced(iconSize + TIGHT_GAP, maxWidth.value / keys.size).dp
+        Row(modifier.fillMaxWidth(), Arrangement.Center) {
             keys.forEachIndexed { index, key ->
                 Slot(
                     SlotRef(slots, index), keys.size, entryAt(key, apps), iconSize,
                     showLabel = slots == Slots.ROW && settings.home.rowLabels,
-                    onEvent, Modifier.weight(1f),
+                    onEvent, Modifier.weight(1f, fill = false).width(place),
                 )
             }
         }
@@ -301,6 +305,9 @@ private fun SlotRow(
 }
 
 private const val LABEL_ROOM = 24
+
+/** O menor espaço entre dois ícones, em dp. */
+private const val TIGHT_GAP = 10f
 private const val SMALLEST_ICON = 24
 
 /** Os lugares livres, em páginas. Vazios, não aparecem nem recebem toques: segurar ali ainda abre o menu da tela inicial. */
@@ -334,7 +341,13 @@ private fun SlotPages(
         val showLabel = home.rowLabels && height - label >= SMALLEST_ICON
         val room = minOf(height - if (showLabel) label else 0f, maxWidth.value / GRID_COLUMNS - 8)
         val iconSize = settings.drawer.iconSizeDp.coerceAtMost(room.toInt()).coerceAtLeast(1)
-        val cell = DpSize(maxWidth / GRID_COLUMNS, maxHeight / GRID_ROWS)
+        val cell = DpSize(
+            settings.spaced(iconSize + TIGHT_GAP, maxWidth.value / GRID_COLUMNS).dp,
+            settings.spaced(iconSize + TIGHT_GAP + if (showLabel) label else 0f, maxHeight.value / GRID_ROWS).dp,
+        )
+        // Mais juntos, os lugares ficam no meio da área.
+        val left = (maxWidth - cell.width * GRID_COLUMNS) / 2
+        val above = (maxHeight - cell.height * GRID_ROWS) / 2
         val keys = home.visible(Slots.GRID)
         // Os lugares do widget que está no dedo voltam a receber, para dar para movê-lo só um passo.
         val lifted = drag?.item?.widget?.id
@@ -346,7 +359,7 @@ private fun SlotPages(
                     if (ref.index in under) continue
                     val app = entryAt(keys[ref.index], apps)
                     Box(
-                        Modifier.offset(cell.width * (at % GRID_COLUMNS), cell.height * (at / GRID_COLUMNS)).size(cell)
+                        Modifier.offset(left + cell.width * (at % GRID_COLUMNS), above + cell.height * (at / GRID_COLUMNS)).size(cell)
                             .testTag("grade-${ref.index}").then(if (app == null) Modifier.dropTarget(ref) else Modifier),
                         Alignment.Center,
                     ) { if (app != null) Slot(ref, GRID_SLOTS, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth(), under) }
@@ -357,7 +370,7 @@ private fun SlotPages(
                     key(widget.id) {
                         WidgetBox(
                             home, widget, onEvent,
-                            Modifier.offset(cell.width * (at % GRID_COLUMNS), cell.height * (at / GRID_COLUMNS))
+                            Modifier.offset(left + cell.width * (at % GRID_COLUMNS), above + cell.height * (at / GRID_COLUMNS))
                                 .size(cell.width * widget.columns, cell.height * widget.rows),
                         )
                     }

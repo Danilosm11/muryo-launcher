@@ -12,13 +12,11 @@ import dev.muryo.launcher.settings.DOCK_RANGE
 import dev.muryo.launcher.settings.DrawerLayout
 import dev.muryo.launcher.settings.DrawerSettings
 import dev.muryo.launcher.settings.HomeSettings
-import dev.muryo.launcher.settings.ICON_SIZE_RANGE
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.allCurrent
 import dev.muryo.launcher.settings.current
 import dev.muryo.launcher.settings.writesOnWallpaper
-import kotlin.math.roundToInt
 
 @Composable
 fun HomeSection(settings: MuryoSettings, onUpdate: SettingsUpdate) {
@@ -82,12 +80,6 @@ fun DrawerSection(settings: MuryoSettings, onUpdate: SettingsUpdate, apps: List<
         }
         SwitchRow(stringResource(R.string.show_labels), drawer.showLabels) { on -> change { it.copy(showLabels = on) } }
     }
-    SliderRow(
-        stringResource(R.string.icon_size),
-        drawer.iconSizeDp.toFloat(),
-        ICON_SIZE_RANGE.first.toFloat()..ICON_SIZE_RANGE.last.toFloat(),
-        format = { "${it.roundToInt()} dp" },
-    ) { size -> change { it.copy(iconSizeDp = size.roundToInt()) } }
 
     val installed = remember(apps) { apps.mapTo(HashSet()) { it.key } }
     val hiddenKeys = installed.allCurrent(settings.hiddenApps)

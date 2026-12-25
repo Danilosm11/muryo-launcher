@@ -47,6 +47,7 @@ class SettingsTest {
         assertEquals(6, s.home.dockCount)
         assertEquals(3, s.drawer.columns)
         assertEquals(72, s.drawer.iconSizeDp)
+        assertEquals(1f, s.copy(iconSpacing = 7f).sanitized().iconSpacing)
         assertEquals(SearchPlace.BOTTOM, s.drawer.search)
         assertEquals(1.4f, s.textScale)
         assertEquals(Borders(32f, 0f), s.themes.single().borders)

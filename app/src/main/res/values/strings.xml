@@ -60,6 +60,8 @@
     <string name="grid">Grade</string>
     <string name="list">Lista por letra</string>
     <string name="columns">Colunas</string>
+    <string name="icon_spacing">Espaço entre os ícones</string>
+    <string name="icon_spacing_hint">Vale para a tela inicial, o dock e a gaveta. Com pouco espaço, os widgets também diminuem e nomes compridos são cortados.</string>
     <string name="icon_size">Tamanho do ícone</string>
     <string name="show_labels">Mostrar nomes</string>
     <string name="speed">Velocidade</string>

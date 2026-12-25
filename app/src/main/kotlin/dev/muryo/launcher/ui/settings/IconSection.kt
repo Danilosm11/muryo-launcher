@@ -1,5 +1,11 @@
 package dev.muryo.launcher.ui.settings
 
+import dev.muryo.launcher.settings.spaced
+import dev.muryo.launcher.settings.ICON_SIZE_RANGE
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -38,14 +44,7 @@ private const val SAMPLE = 5
 /** [packs] é `null` enquanto a lista é lida. */
 @Composable
 fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<IconPackInfo>?, badges: Boolean = false, onBadges: () -> Unit = {}) {
-    val sample = (settings.home.dockApps.orEmpty() + settings.home.rowApps).filterNotNull().filter { it.folderId == null }.distinct().take(SAMPLE)
-    if (sample.isNotEmpty()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).themedPanel()
-                .padding(vertical = 12.dp).clearAndSetSemantics {},
-            Arrangement.SpaceEvenly,
-        ) { for (key in sample) AppIcon(key, settings.drawer.iconSizeDp.coerceAtMost(56)) }
-    }
+    IconSizes(settings, onUpdate)
 
     ChoiceRow(
         stringResource(R.string.icon_shape),
@@ -81,6 +80,39 @@ fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<I
     val missing = settings.iconPack?.takeIf { chosen -> packs != null && packs.none { it.packageName == chosen } }
     if (missing != null) RadioRow(missing, selected = true, hint = stringResource(R.string.pack_missing)) {}
     if (packs?.isEmpty() == true) Hint(stringResource(R.string.no_packs))
+}
+
+/** Tamanho e espaço, com uma amostra que acompanha o dedo. */
+@Composable
+private fun IconSizes(settings: MuryoSettings, onUpdate: SettingsUpdate) {
+    var size by remember(settings.drawer.iconSizeDp) { mutableFloatStateOf(settings.drawer.iconSizeDp.toFloat()) }
+    var spacing by remember(settings.iconSpacing) { mutableFloatStateOf(settings.iconSpacing) }
+    val sample = (settings.home.dockApps.orEmpty() + settings.home.rowApps).filterNotNull().filter { it.folderId == null }.distinct().take(SAMPLE)
+    if (sample.isNotEmpty()) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).themedPanel()
+                .padding(vertical = 12.dp).clearAndSetSemantics {},
+        ) {
+            val full = maxWidth.value / sample.size
+            val icon = size.coerceAtMost(full - 4)
+            val place = settings.copy(iconSpacing = spacing).spaced(icon + 10, full)
+            Row(Modifier.fillMaxWidth(), Arrangement.Center) {
+                for (key in sample) Box(Modifier.width(place.dp), Alignment.Center) { AppIcon(key, icon.roundToInt()) }
+            }
+        }
+    }
+    SliderRow(
+        stringResource(R.string.icon_size), settings.drawer.iconSizeDp.toFloat(),
+        ICON_SIZE_RANGE.first.toFloat()..ICON_SIZE_RANGE.last.toFloat(),
+        format = { "${it.roundToInt()} dp" },
+        onPreview = { size = it },
+    ) { chosen -> onUpdate { it.copy(drawer = it.drawer.copy(iconSizeDp = chosen.roundToInt())) } }
+    SliderRow(
+        stringResource(R.string.icon_spacing), settings.iconSpacing, 0f..1f,
+        format = { "${(it * 100).roundToInt()}%" },
+        onPreview = { spacing = it },
+    ) { chosen -> onUpdate { it.copy(iconSpacing = chosen) } }
+    Hint(stringResource(R.string.icon_spacing_hint))
 }
 
 private val PALE = Color(0xFFEFE3C8)

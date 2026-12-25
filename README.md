@@ -40,7 +40,7 @@ O número no nome do arquivo é a versão, definida no começo de `app/build.gra
 - Toque na pasta para abrir. Toque no alto dela para dar um nome, ou deixe sem nada escrito.
 - Leve um app até a beirada da tela para passar de página. Cabem cinco.
 - Segure um espaço vazio e toque em "Adicionar widget"; segure o widget para mover, mudar o tamanho ou remover.
-- Em Configurações, Ícones, escolha o formato dos ícones e a luz ou sombra atrás das letras.
+- Em Configurações, Ícones, escolha o tamanho, o espaço entre os ícones, o formato deles e a luz ou sombra atrás das letras.
 - Segure um app na gaveta para escondê-lo. Para mostrar de novo: Configurações, Gaveta.
 - Em Configurações, "Exportar opções" guarda tudo num arquivo, menos os widgets.
 - Deslize para cima para abrir a gaveta; toque na busca para já digitar.
