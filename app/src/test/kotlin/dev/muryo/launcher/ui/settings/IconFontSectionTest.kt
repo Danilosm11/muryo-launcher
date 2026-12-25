@@ -1,9 +1,5 @@
 package dev.muryo.launcher.ui.settings
 
-import androidx.compose.ui.test.assertIsDisplayed
-import org.junit.Assert.assertTrue
-import org.junit.Assert.assertFalse
-import dev.muryo.launcher.icons.PackWatch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -13,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -23,15 +20,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import dev.muryo.launcher.icons.IconPackInfo
+import dev.muryo.launcher.icons.PackWatch
 import dev.muryo.launcher.settings.BuiltInTheme
+import dev.muryo.launcher.settings.IconShape
 import dev.muryo.launcher.settings.ImportedFont
 import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.TextShadow
 import dev.muryo.launcher.settings.addFont
 import dev.muryo.launcher.settings.deleteFont
 import dev.muryo.launcher.theme.addTheme
 import dev.muryo.launcher.ui.MuryoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -139,5 +141,19 @@ class IconFontSectionTest {
         val after = used.addTheme(BuiltInTheme.copy(id = "x"), activate = true)
         assertEquals("1", after.launcherFontId)
         assertEquals("1", after.clockFontId)
+    }
+
+    @Test
+    fun escolheFormatoESombra() {
+        show { IconSection(settings, update, listOf(delta)) }
+        tap("Hexágono")
+        assertEquals(IconShape.HEXAGON, settings.iconShape)
+        tap("Sombra escura")
+        assertEquals(TextShadow.DARK, settings.textShadow)
+        rule.onNodeWithText("Força").assertExists()
+        tap("Nenhuma")
+        assertEquals(TextShadow.NONE, settings.textShadow)
+        // Sem sombra, não há força para escolher.
+        rule.onNodeWithText("Força").assertDoesNotExist()
     }
 }

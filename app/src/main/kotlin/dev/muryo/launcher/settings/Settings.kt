@@ -17,6 +17,12 @@ enum class ThemeOrigin { BUILT_IN, IMPORTED, EDITED }
 /** Cor do texto que fica sobre o wallpaper. */
 enum class ClockColor { AUTO, LIGHT, DARK, THEME }
 
+/** [AUTO] deixa cada ícone como o pack, o app ou o tema o faz; [NONE] tira o fundo que o Muryo põe. */
+enum class IconShape { AUTO, CIRCLE, SQUIRCLE, ROUNDED, SQUARE, DROP, HEXAGON, NONE }
+
+/** O que fica atrás das letras escritas sobre o wallpaper. */
+enum class TextShadow { AUTO, DARK, LIGHT, NONE }
+
 enum class LayoutPreset { A, B, C }
 
 const val ROW_SLOTS = 4
@@ -163,6 +169,10 @@ data class MuryoSettings(
     val animation: AnimationSpeed = AnimationSpeed.NORMAL,
     /** Fora da gaveta e da busca; na tela inicial continuam onde estão. */
     val hiddenApps: Set<AppKey> = emptySet(),
+    val iconShape: IconShape = IconShape.AUTO,
+    val textShadow: TextShadow = TextShadow.AUTO,
+    /** De quase nada (0) a bem forte (1). */
+    val shadowStrength: Float = 0.5f,
 )
 
 val MuryoSettings.activeTheme: MuryoTheme
@@ -196,6 +206,7 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
         )
     },
     textScale = textScale.coerceIn(TEXT_SCALE_RANGE),
+    shadowStrength = shadowStrength.coerceIn(0f, 1f),
 )
 
 fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts, knownWallpaper = knownWallpaper, hiddenApps = hiddenApps)

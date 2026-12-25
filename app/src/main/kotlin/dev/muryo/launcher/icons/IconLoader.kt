@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.createBitmap
 import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.IconShape
 import dev.muryo.launcher.theme.blue
 import dev.muryo.launcher.theme.green
 import dev.muryo.launcher.theme.red
@@ -46,6 +47,7 @@ data class IconStyle(
     val surface: Int,
     val cornerDp: Float,
     val sizePx: Int,
+    val shape: IconShape = IconShape.AUTO,
 )
 
 private const val MB = 1024 * 1024
@@ -56,6 +58,9 @@ private fun cacheBytes() = (Runtime.getRuntime().maxMemory() / 8).coerceIn(32L *
 
 /** Tamanho do ícone original dentro do fundo na cor do tema. */
 private const val INNER_SCALE = 0.72f
+
+/** Desenhos soltos ficam menores nos formatos escolhidos, para os cantos não serem cortados. */
+private const val SHAPED_SCALE = 0.66f
 
 /** Ícones adaptáveis são desenhados maiores que a área visível: 108 dp para 72 dp. */
 private const val ADAPTIVE_SCALE = 1.5f
@@ -158,7 +163,16 @@ class IconLoader(
         val canvas = Canvas(bitmap)
         val original = if (fromPack == null) icons.original(key) else null
         val monochrome = (original as? AdaptiveIconDrawable)?.monochrome
-        when (iconRecipe(packSelected, fromPack != null, style.tint, monochrome != null)) {
+        val recipe = iconRecipe(packSelected, fromPack != null, style.tint, monochrome != null)
+        if (style.shape.cuts) {
+            canvas.drawPath(style.shape.path(size.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.surface })
+            val inside = layer(size) { it.drawInside(recipe, fromPack ?: original!!, monochrome, style) }
+            canvas.drawBitmap(inside, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) })
+            return bitmap
+        }
+        val bare = style.shape == IconShape.NONE
+        val inner = if (bare) 1f else INNER_SCALE
+        when (recipe) {
             IconRecipe.PACK -> fromPack!!.drawCentered(canvas, size, 1f)
             IconRecipe.PACK_TINTED -> {
                 val adaptive = fromPack as? AdaptiveIconDrawable
@@ -174,25 +188,54 @@ class IconLoader(
             }
             IconRecipe.ORIGINAL -> original!!.drawCentered(canvas, size, 1f)
             IconRecipe.ORIGINAL_ON_SURFACE -> {
-                canvas.drawSurface(style)
-                original!!.drawCentered(canvas, size, INNER_SCALE)
+                if (!bare) canvas.drawSurface(style)
+                original!!.drawCentered(canvas, size, inner)
             }
             IconRecipe.MONOCHROME_ON_SURFACE -> {
-                canvas.drawSurface(style)
+                if (!bare) canvas.drawSurface(style)
                 val painted = layer(size) { monochrome!!.drawTinted(it, size, ADAPTIVE_SCALE, style.accent) }
                 if (painted.isBlot()) {
-                    canvas.drawToned(original!!, size, INNER_SCALE, style.accent)
+                    canvas.drawToned(original!!, size, inner, style.accent)
+                } else if (bare) {
+                    canvas.drawBitmap(painted, 0f, 0f, null)
                 } else {
                     // Só dentro do fundo: a camada é maior que ele e passaria dos cantos.
                     canvas.drawBitmap(painted, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) })
                 }
             }
             IconRecipe.TONED_ON_SURFACE -> {
-                canvas.drawSurface(style)
-                canvas.drawToned(original!!, size, INNER_SCALE, style.accent)
+                if (!bare) canvas.drawSurface(style)
+                canvas.drawToned(original!!, size, inner, style.accent)
             }
         }
         return bitmap
+    }
+
+    /** O que vai dentro de um formato escolhido. Um ícone adaptável enche o formato; os outros ficam no meio. */
+    private fun Canvas.drawInside(recipe: IconRecipe, icon: Drawable, monochrome: Drawable?, style: IconStyle) {
+        val size = style.sizePx
+        val adaptive = icon as? AdaptiveIconDrawable
+        when (recipe) {
+            IconRecipe.PACK, IconRecipe.ORIGINAL, IconRecipe.ORIGINAL_ON_SURFACE -> drawWhole(icon, size, null)
+            IconRecipe.TONED_ON_SURFACE -> drawWhole(icon, size, tones(style.accent))
+            IconRecipe.PACK_TINTED, IconRecipe.MONOCHROME_ON_SURFACE -> {
+                val front = monochrome ?: adaptive?.let { it.monochrome ?: it.foreground }
+                val painted = layer(size) { (front ?: icon).drawTinted(it, size, if (front != null) ADAPTIVE_SCALE else SHAPED_SCALE, style.accent) }
+                if (painted.isBlot()) drawWhole(icon, size, tones(style.accent)) else drawBitmap(painted, 0f, 0f, null)
+            }
+        }
+    }
+
+    private fun Canvas.drawWhole(icon: Drawable, size: Int, filter: ColorMatrixColorFilter?) {
+        val plain = layer(size) { canvas ->
+            val parts = if (icon is AdaptiveIconDrawable) listOfNotNull(icon.background, icon.foreground) else listOf(icon)
+            for (part in parts) {
+                // A mesma imagem pode ter sido pintada de uma cor só antes.
+                part.colorFilter = null
+                part.drawCentered(canvas, size, if (icon is AdaptiveIconDrawable) ADAPTIVE_SCALE else SHAPED_SCALE)
+            }
+        }
+        drawBitmap(plain, 0f, 0f, Paint().apply { colorFilter = filter })
     }
 
     private fun layer(size: Int, draw: (Canvas) -> Unit): Bitmap = createBitmap(size, size).also { draw(Canvas(it)) }

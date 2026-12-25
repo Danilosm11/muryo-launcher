@@ -1,7 +1,5 @@
 package dev.muryo.launcher.icons
 
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.CoroutineStart
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
@@ -11,8 +9,11 @@ import android.graphics.drawable.LayerDrawable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.IconShape
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -192,5 +193,33 @@ class IconLoaderTest {
             .load(app, style.copy(tint = true, cornerDp = 48f))
         assertEquals("canto", 0, Color.alpha(icon.at(2, 93)))
         assertEquals("faixa", accent, icon.at(48, 90))
+    }
+
+    @Test
+    fun formatoEscolhidoCortaTodosOsIcones() = runBlocking {
+        val full = AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.TRANSPARENT))
+        val mark = LayerDrawable(arrayOf(ColorDrawable(Color.TRANSPARENT), ColorDrawable(Color.RED))).apply { setLayerInset(1, 30, 30, 30, 30) }
+        val pack = FakePacks(mapOf("p/icone" to mark))
+        for (shape in IconShape.entries.filter { it.cuts }) {
+            val own = loader(original = full).load(app, style.copy(shape = shape))
+            // O ícone adaptável enche o formato, sem sobra do fundo.
+            assertEquals("$shape", Color.RED, own.at(48, 6))
+            assertEquals("$shape", Color.RED, own.at(48, 48))
+            val line = loader(pack).load(app, style.copy(pack = "p", tint = true, shape = shape))
+            assertEquals("$shape", surface, line.at(48, 6))
+            assertEquals("$shape", accent, line.at(48, 48))
+            if (shape != IconShape.SQUARE) for (icon in listOf(own, line)) assertEquals("$shape", 0, Color.alpha(icon.at(0, 0)))
+        }
+    }
+
+    @Test
+    fun semFundoTiraOFundoDoTema() = runBlocking {
+        val small = LayerDrawable(arrayOf(ColorDrawable(Color.TRANSPARENT), ColorDrawable(Color.GREEN))).apply { setLayerInset(1, 30, 30, 30, 30) }
+        for (tint in listOf(false, true)) {
+            val s = style.copy(pack = "p", tint = tint)
+            val packs = FakePacks(mapOf("p/outro" to ColorDrawable(Color.RED)))
+            assertEquals(surface, loader(packs, small).load(app, s).at(4, 48))
+            assertEquals(0, Color.alpha(loader(packs, small).load(app, s.copy(shape = IconShape.NONE)).at(4, 48)))
+        }
     }
 }

@@ -174,4 +174,22 @@
     <string name="widget_narrower">Mais estreito</string>
     <string name="widget_taller">Mais alto</string>
     <string name="widget_shorter">Mais baixo</string>
+    <string name="icon_shape">Formato dos ícones</string>
+    <string name="icon_shape_hint">Vale na tela inicial, no dock e na gaveta.</string>
+    <string name="shape_auto">Original</string>
+    <string name="shape_circle">Círculo</string>
+    <string name="shape_squircle">Quadrado suave</string>
+    <string name="shape_rounded">Cantos redondos</string>
+    <string name="shape_square">Quadrado</string>
+    <string name="shape_drop">Gota</string>
+    <string name="shape_hexagon">Hexágono</string>
+    <string name="shape_none">Sem fundo</string>
+    <string name="text_shadow">Luz atrás das letras</string>
+    <string name="text_shadow_hint">Nos nomes dos apps, no relógio e nos sinais de + da tela inicial.</string>
+    <string name="shadow_auto">Automática</string>
+    <string name="shadow_dark">Sombra escura</string>
+    <string name="shadow_light">Luz clara</string>
+    <string name="shadow_none">Nenhuma</string>
+    <string name="shadow_strength">Força</string>
+    <string name="shadow_sample">Nome do app</string>
 </resources>

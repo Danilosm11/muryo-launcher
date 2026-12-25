@@ -72,8 +72,10 @@ internal fun entryAt(key: AppKey?, apps: Map<AppKey, AppEntry>): AppEntry? {
 @Composable
 internal fun FolderIcon(id: String, sizeDp: Int) {
     val apps = LocalFolders.current.firstOrNull { it.id == id }?.apps.orEmpty().take(PREVIEW)
-    val small = sizeDp * 3 / 8
-    Box(Modifier.size(sizeDp.dp).themedPanel(), Alignment.Center) {
+    val shape = folderShape()
+    // Nos formatos sem cantos cabe menos.
+    val small = if (shape == panelShape()) sizeDp * 3 / 8 else sizeDp * 5 / 16
+    Box(Modifier.size(sizeDp.dp).themedPanel(shape), Alignment.Center) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             for (pair in apps.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { for (app in pair) AppIcon(app, small) }
         }

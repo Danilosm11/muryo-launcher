@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.settings.KnownWallpaper
+import dev.muryo.launcher.settings.TextShadow
 import dev.muryo.launcher.theme.contrast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -33,11 +34,27 @@ fun clockInk(choice: ClockColor, wallpaperDarkText: Boolean, accent: Int): Wallp
     ClockColor.AUTO -> wallpaperInk(wallpaperDarkText)
     ClockColor.LIGHT -> wallpaperInk(darkText = false)
     ClockColor.DARK -> wallpaperInk(darkText = true)
-    // Uma cor do tema pode ser parecida com a do wallpaper: o contorno precisa ser bem mais forte.
+    // Uma cor do tema pode ser parecida com a do wallpaper: a sombra é mais forte, mas justa às letras.
     ClockColor.THEME -> {
         val halo = if (contrast(accent, BLACK) < contrast(accent, WHITE)) Color.White else Color.Black
-        WallpaperInk(Color(accent), Shadow(halo.copy(alpha = 0.95f), Offset.Zero, 18f))
+        WallpaperInk(Color(accent), Shadow(halo.copy(alpha = 0.75f), Offset.Zero, 8f))
     }
+}
+
+/** A sombra que a pessoa escolheu. Com [strength] no meio, a automática fica como é. */
+fun WallpaperInk.withShadow(choice: TextShadow, strength: Float): WallpaperInk {
+    val base = when (choice) {
+        TextShadow.AUTO -> shadow
+        TextShadow.DARK -> Shadow(Color.Black.copy(alpha = 0.7f), Offset.Zero, 8f)
+        TextShadow.LIGHT -> Shadow(Color.White.copy(alpha = 0.7f), Offset.Zero, 8f)
+        TextShadow.NONE -> return copy(shadow = Shadow.None)
+    }
+    if (strength <= 0f) return copy(shadow = Shadow.None)
+    if (strength == 0.5f) return copy(shadow = base)
+    // Só a cor muda: espalhada, a sombra viraria uma nuvem fraca.
+    val normal = base.color.alpha
+    val alpha = if (strength < 0.5f) normal * strength * 2 else normal + (1 - normal) * (strength - 0.5f) * 2
+    return copy(shadow = base.copy(color = base.color.copy(alpha = alpha)))
 }
 
 val LocalWallpaperInk = staticCompositionLocalOf { wallpaperInk(darkText = false) }

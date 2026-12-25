@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -22,6 +23,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -30,10 +33,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.icons.IconLoader
 import dev.muryo.launcher.icons.IconStyle
+import dev.muryo.launcher.icons.cuts
+import dev.muryo.launcher.icons.path
 import dev.muryo.launcher.settings.AnimationSpeed
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.Borders
 import dev.muryo.launcher.settings.BuiltInTheme
+import dev.muryo.launcher.settings.IconShape
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.ThemeColors
 import dev.muryo.launcher.settings.activeTheme
@@ -50,7 +56,7 @@ val LocalClockFont = staticCompositionLocalOf<FontFamily?> { null }
 private const val PRELOAD_DELAY_MS = 500L
 
 /** Pack e pintura escolhidos nas opções. */
-data class IconChoice(val pack: String?, val tint: Boolean)
+data class IconChoice(val pack: String?, val tint: Boolean, val shape: IconShape = IconShape.AUTO)
 
 val LocalIconChoice = staticCompositionLocalOf { IconChoice(null, false) }
 val LocalIconLoader = staticCompositionLocalOf<IconLoader?> { null }
@@ -78,7 +84,7 @@ fun MuryoTheme(
         LocalBorders provides theme.borders,
         LocalMotion provides settings.animation,
         LocalClockFont provides (clockFont ?: launcherFont),
-        LocalIconChoice provides IconChoice(settings.iconPack, settings.tintIcons),
+        LocalIconChoice provides IconChoice(settings.iconPack, settings.tintIcons, settings.iconShape),
         LocalDensity provides Density(density.density, density.fontScale * settings.textScale),
     ) {
         MaterialTheme(colorScheme = scheme, typography = typography, content = content)
@@ -126,15 +132,22 @@ fun keepTextScale(): @Composable (@Composable () -> Unit) -> Unit {
     return { content -> CompositionLocalProvider(LocalDensity provides density, content = content) }
 }
 
+/** O formato escolhido para os ícones, ou o dos painéis. */
+@Composable
+internal fun folderShape(): Shape {
+    val shape = LocalIconChoice.current.shape
+    if (!shape.cuts) return panelShape()
+    return remember(shape) { GenericShape { size, _ -> addPath(shape.path(size.minDimension).asComposePath()) } }
+}
+
 @Composable
 fun panelShape() = RoundedCornerShape(LocalBorders.current.cornerDp.dp)
 
 /** Superfície, cantos e borda do tema. */
 @Composable
-fun Modifier.themedPanel(): Modifier {
+fun Modifier.themedPanel(shape: Shape = panelShape()): Modifier {
     val colors = LocalColors.current
     val width = LocalBorders.current.widthDp
-    val shape = panelShape()
     val filled = clip(shape).background(Color(colors.surface))
     return if (width > 0f) filled.border(width.dp, Color(colors.border), shape) else filled
 }
@@ -146,7 +159,9 @@ private fun iconStyle(sizeDp: Int): IconStyle {
     val corner = LocalBorders.current.cornerDp
     val sizePx = with(LocalDensity.current) { sizeDp.dp.roundToPx() }
     return remember(choice, colors, corner, sizePx) {
-        IconStyle(choice.pack, choice.tint, colors.accent, colors.surface, corner, sizePx)
+        // Mais claro que o dock, para o formato aparecer também nele.
+        val plate = if (choice.shape.cuts) colors.surface2 else colors.surface
+        IconStyle(choice.pack, choice.tint, colors.accent, plate, corner, sizePx, choice.shape)
     }
 }
 

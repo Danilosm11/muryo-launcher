@@ -1,18 +1,16 @@
 package dev.muryo.launcher.ui
 
-import androidx.compose.ui.geometry.Offset
-import dev.muryo.launcher.settings.shownClockColor
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -23,8 +21,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.ClockColor
@@ -34,6 +34,8 @@ import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.TextShadow
+import dev.muryo.launcher.settings.shownClockColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -293,5 +295,18 @@ class HomeScreenTest {
         rule.onRoot().performTouchInput { up() }
         rule.waitForIdle()
         assertEquals(emptyList<HomeEvent>(), events)
+    }
+
+    @Test
+    fun sombraDasLetrasSegueAEscolha() {
+        val ink = wallpaperInk(darkText = false)
+        assertEquals(ink, ink.withShadow(TextShadow.AUTO, 0.5f))
+        assertEquals(Shadow.None, ink.withShadow(TextShadow.NONE, 1f).shadow)
+        assertEquals(Shadow.None, ink.withShadow(TextShadow.DARK, 0f).shadow)
+        fun alpha(strength: Float) = ink.withShadow(TextShadow.LIGHT, strength).shadow.color
+        assertEquals(1f, alpha(0.5f).red)
+        assertTrue(alpha(0.2f).alpha < alpha(0.5f).alpha && alpha(0.5f).alpha < alpha(1f).alpha)
+        // A cor das letras não muda.
+        assertEquals(ink.color, ink.withShadow(TextShadow.DARK, 1f).color)
     }
 }

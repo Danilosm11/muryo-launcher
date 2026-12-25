@@ -77,6 +77,7 @@ import dev.muryo.launcher.ui.ShortcutHost
 import dev.muryo.launcher.ui.clockInk
 import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.wallpaperPrefersDarkText
+import dev.muryo.launcher.ui.withShadow
 import dev.muryo.launcher.wallpaper.WallpaperActivity
 import dev.muryo.launcher.widgets.WidgetActivity
 import dev.muryo.launcher.widgets.Widgets
@@ -216,7 +217,8 @@ class MainActivity : ComponentActivity() {
             // No modo seguro, só o dock é o da pessoa: nada de mudar lugares.
             LocalHomeDrag provides drag.takeUnless { safeMode },
             LocalWallpaperInk provides
-                clockInk(clockColor, wallpaperDarkText, settings.activeTheme.colors.accent),
+                clockInk(clockColor, wallpaperDarkText, settings.activeTheme.colors.accent)
+                    .withShadow(settings.textShadow, settings.shadowStrength),
         ) {
             MuryoTheme(settings, fonts.launcher, fonts.clock) {
                 val height = remember { intArrayOf(1) }

@@ -1,20 +1,37 @@
 package dev.muryo.launcher.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.icons.IconPackInfo
+import dev.muryo.launcher.settings.IconShape
 import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.TextShadow
 import dev.muryo.launcher.settings.folderId
 import dev.muryo.launcher.ui.AppIcon
+import dev.muryo.launcher.ui.LocalColors
+import dev.muryo.launcher.ui.clockInk
+import dev.muryo.launcher.ui.panelShape
 import dev.muryo.launcher.ui.themedPanel
+import dev.muryo.launcher.ui.withShadow
+import kotlin.math.roundToInt
 
 private const val SAMPLE = 5
 
@@ -29,6 +46,24 @@ fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<I
             Arrangement.SpaceEvenly,
         ) { for (key in sample) AppIcon(key, settings.drawer.iconSizeDp.coerceAtMost(56)) }
     }
+
+    ChoiceRow(
+        stringResource(R.string.icon_shape),
+        listOf(
+            IconShape.AUTO to stringResource(R.string.shape_auto),
+            IconShape.CIRCLE to stringResource(R.string.shape_circle),
+            IconShape.SQUIRCLE to stringResource(R.string.shape_squircle),
+            IconShape.ROUNDED to stringResource(R.string.shape_rounded),
+            IconShape.SQUARE to stringResource(R.string.shape_square),
+            IconShape.DROP to stringResource(R.string.shape_drop),
+            IconShape.HEXAGON to stringResource(R.string.shape_hexagon),
+            IconShape.NONE to stringResource(R.string.shape_none),
+        ),
+        settings.iconShape,
+        hint = stringResource(R.string.icon_shape_hint),
+    ) { shape -> onUpdate { it.copy(iconShape = shape) } }
+
+    ShadowOptions(settings, onUpdate)
 
     SwitchRow(
         stringResource(R.string.tint_icons), settings.tintIcons, stringResource(R.string.tint_icons_hint),
@@ -45,4 +80,42 @@ fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<I
     val missing = settings.iconPack?.takeIf { chosen -> packs != null && packs.none { it.packageName == chosen } }
     if (missing != null) RadioRow(missing, selected = true, hint = stringResource(R.string.pack_missing)) {}
     if (packs?.isEmpty() == true) Hint(stringResource(R.string.no_packs))
+}
+
+private val PALE = Color(0xFFEFE3C8)
+private val DEEP = Color(0xFF12382F)
+
+/** O que fica atrás das letras da tela inicial, com uma amostra sobre claro e sobre escuro. */
+@Composable
+private fun ShadowOptions(settings: MuryoSettings, onUpdate: SettingsUpdate) {
+    ChoiceRow(
+        stringResource(R.string.text_shadow),
+        listOf(
+            TextShadow.AUTO to stringResource(R.string.shadow_auto),
+            TextShadow.DARK to stringResource(R.string.shadow_dark),
+            TextShadow.LIGHT to stringResource(R.string.shadow_light),
+            TextShadow.NONE to stringResource(R.string.shadow_none),
+        ),
+        settings.textShadow,
+        hint = stringResource(R.string.text_shadow_hint),
+    ) { shadow -> onUpdate { it.copy(textShadow = shadow) } }
+    var strength by remember(settings.shadowStrength) { mutableFloatStateOf(settings.shadowStrength) }
+    if (settings.textShadow != TextShadow.NONE) {
+        SliderRow(
+            stringResource(R.string.shadow_strength), settings.shadowStrength, 0f..1f,
+            format = { "${(it * 100).roundToInt()}%" },
+            onPreview = { strength = it },
+        ) { chosen -> onUpdate { it.copy(shadowStrength = chosen) } }
+    }
+    val ink = clockInk(settings.home.clockColor, settings.knownWallpaper?.light == true, LocalColors.current.accent)
+        .withShadow(settings.textShadow, strength)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(panelShape()).clearAndSetSemantics {}) {
+        for (back in listOf(PALE, DEEP)) {
+            Text(
+                stringResource(R.string.shadow_sample), Modifier.weight(1f).background(back).padding(vertical = 18.dp),
+                color = ink.color, textAlign = TextAlign.Center, maxLines = 1,
+                style = MaterialTheme.typography.labelMedium.copy(shadow = ink.shadow),
+            )
+        }
+    }
 }
