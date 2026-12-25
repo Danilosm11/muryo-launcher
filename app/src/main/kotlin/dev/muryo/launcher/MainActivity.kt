@@ -1,5 +1,6 @@
 package dev.muryo.launcher
 
+import android.app.WallpaperManager
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -79,6 +80,8 @@ import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.wallpaperPrefersDarkText
 import dev.muryo.launcher.ui.withShadow
 import dev.muryo.launcher.wallpaper.WallpaperActivity
+import dev.muryo.launcher.wallpaper.applyWallpaper
+import dev.muryo.launcher.wallpaper.muryoWallpaper
 import dev.muryo.launcher.widgets.WidgetActivity
 import dev.muryo.launcher.widgets.Widgets
 import java.util.UUID
@@ -104,6 +107,8 @@ class MainActivity : ComponentActivity() {
         // Sem isso, o sistema pinta uma faixa atrás dos três botões.
         window.isNavigationBarContrastEnforced = false
         lifecycleScope.launch {
+            // Antes do dock: é a gravação dele que marca o Muryo como já usado.
+            if (withContext(Dispatchers.IO) { app.settingsStore.brandNew() }) firstWallpaper()
             // Vale na primeira abertura e depois de restaurar o padrão.
             app.settingsStore.settings.map { it.home.dockApps == null }.distinctUntilChanged()
                 .collect { empty -> if (empty) fillDock() }
@@ -155,6 +160,16 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         drag.cancel()
         drawer.hideNow()
+    }
+
+    /** Só na tela inicial: a de bloqueio continua como a pessoa deixou. */
+    private fun firstWallpaper() {
+        val screen = windowManager.maximumWindowMetrics.bounds
+        // Fora do ciclo da tela: girar o celular no meio não interrompe a troca.
+        app.scope.launch(Dispatchers.IO) {
+            val image = muryoWallpaper(minOf(screen.width(), screen.height()), maxOf(screen.width(), screen.height()))
+            applyWallpaper(app, app.settingsStore, image, WallpaperManager.FLAG_SYSTEM)
+        }
     }
 
     private suspend fun fillDock() {

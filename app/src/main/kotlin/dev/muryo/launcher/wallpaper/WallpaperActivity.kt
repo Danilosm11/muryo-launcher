@@ -55,19 +55,16 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.scale
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.muryo.launcher.MuryoApp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.fonts.loadFonts
-import dev.muryo.launcher.settings.KnownWallpaper
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.ui.LocalColors
 import dev.muryo.launcher.ui.MuryoTheme
 import dev.muryo.launcher.ui.darkBarIcons
-import dev.muryo.launcher.ui.prefersDarkText
 import dev.muryo.launcher.ui.settings.PickerList
 import dev.muryo.launcher.ui.themedPanel
 import java.io.File
@@ -253,31 +250,12 @@ class WallpaperActivity : ComponentActivity() {
         // O mesmo fundo da prévia, para imagens com partes transparentes.
         canvas.drawColor(android.graphics.Color.BLACK)
         canvas.drawBitmap(image, source, RectF(0f, 0f, width.toFloat(), height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
-        val manager = WallpaperManager.getInstance(this)
-        if (manager.setBitmap(framed, null, true, which) == 0) throw IOException("Recusado pelo sistema")
-        if (which and WallpaperManager.FLAG_SYSTEM != 0) {
-            val known = KnownWallpaper(manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM), isLightBehindClock(framed))
-            app.settingsStore.update { it.copy(knownWallpaper = known) }
-        }
-        true
+        applyWallpaper(this, app.settingsStore, framed, which)
     } catch (e: CancellationException) {
         throw e
-    } catch (e: IOException) {
-        Log.w(TAG, "Wallpaper não aplicado", e)
-        false
     } catch (e: RuntimeException) {
-        // O serviço de wallpaper da fabricante pode recusar de formas não documentadas.
-        Log.w(TAG, "Wallpaper recusado pelo sistema", e)
+        Log.w(TAG, "Recorte não feito", e)
         false
-    }
-
-    /** Cor média do canto superior esquerdo, onde ficam o relógio e a data. */
-    private fun isLightBehindClock(wallpaper: Bitmap): Boolean {
-        val corner = Bitmap.createBitmap(wallpaper, 0, 0, (wallpaper.width * 3 / 5).coerceAtLeast(1), (wallpaper.height / 5).coerceAtLeast(1))
-        val pixels = IntArray(16 * 16)
-        corner.scale(16, 16).getPixels(pixels, 0, 16, 0, 0, 16, 16)
-        fun average(shift: Int) = pixels.sumOf { it shr shift and 0xFF } / pixels.size
-        return prefersDarkText(false, 0xFF000000.toInt() or (average(16) shl 16) or (average(8) shl 8) or average(0))
     }
 
     private fun toast(message: Int) = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show()

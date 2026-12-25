@@ -15,7 +15,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.0-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.1-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
@@ -31,6 +31,7 @@ O número no nome do arquivo é a versão, definida no começo de `app/build.gra
 
 ## Usar
 
+- Na primeira vez que abre, o Muryo coloca o wallpaper dele na tela inicial; a de bloqueio não muda.
 - Segure um espaço vazio da tela inicial para abrir as Configurações ou trocar o wallpaper.
 - Segure um app e arraste para onde quiser: dock, fileira ou qualquer lugar livre da tela inicial.
   Também funciona a partir da gaveta. Solte em "Remover" para tirar da tela.

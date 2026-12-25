@@ -55,6 +55,9 @@ class SettingsStore(private val file: File, scope: CoroutineScope) {
     /** Se as opções já se perderam uma vez: as fontes delas não podem ser tratadas como sobra. */
     val lostOnce: Boolean get() = unreadable.exists()
 
+    /** Se o Muryo acabou de ser instalado: nada foi gravado, nem veio de um backup. */
+    fun brandNew(): Boolean = !file.exists() && !unreadable.exists()
+
     private val store = DataStoreFactory.create(
         serializer = JsonSerializer(MuryoSettings.serializer(), MuryoSettings()),
         corruptionHandler = ReplaceFileCorruptionHandler {
