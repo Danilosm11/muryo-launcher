@@ -1,3 +1,5 @@
+Cansado desses launcher que necessitam premium para funções básicas e não te deixam no controle da tela inicial? Use o Muryo launcher! 100% vibecode, 0% pago, 100% livre.
+
 # Muryo Launcher
 
 Launcher para Android 14 ou mais novo, feito para responder rápido no Galaxy A16 e ser mudado à vontade:
