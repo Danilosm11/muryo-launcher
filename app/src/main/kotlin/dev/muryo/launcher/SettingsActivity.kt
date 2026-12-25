@@ -1,0 +1,238 @@
+package dev.muryo.launcher
+
+import android.app.role.RoleManager
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import dev.muryo.launcher.fonts.loadFonts
+import dev.muryo.launcher.icons.IconPackInfo
+import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.activeTheme
+import dev.muryo.launcher.settings.addFont
+import dev.muryo.launcher.settings.deleteFont
+import dev.muryo.launcher.theme.ImportResult
+import dev.muryo.launcher.theme.MAX_THEME_BYTES
+import dev.muryo.launcher.theme.importCosmicTheme
+import dev.muryo.launcher.ui.LocalColors
+import dev.muryo.launcher.ui.LocalIconLoader
+import dev.muryo.launcher.ui.LocalIconVersion
+import dev.muryo.launcher.ui.MuryoTheme
+import dev.muryo.launcher.ui.darkBarIcons
+import dev.muryo.launcher.ui.settings.AnimationSection
+import dev.muryo.launcher.ui.settings.DrawerSection
+import dev.muryo.launcher.ui.settings.FontSection
+import dev.muryo.launcher.ui.settings.HomeSection
+import dev.muryo.launcher.ui.settings.IconSection
+import dev.muryo.launcher.ui.settings.Section
+import dev.muryo.launcher.ui.settings.SettingsRoot
+import dev.muryo.launcher.ui.settings.ThemeSection
+import java.io.IOException
+import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class SettingsActivity : ComponentActivity() {
+    private val app get() = application as MuryoApp
+    private val roles by lazy { getSystemService(RoleManager::class.java) }
+
+    private var isDefault by mutableStateOf(true)
+    private var themeResult by mutableStateOf<ImportResult?>(null)
+
+    private val askRole = registerForActivityResult(StartActivityForResult()) { checkDefault() }
+    private val pickTheme = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::readTheme) }
+    private val pickFont = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::readFont) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
+        setContent { Root() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkDefault()
+    }
+
+    private fun checkDefault() {
+        isDefault = roles.isRoleHeld(RoleManager.ROLE_HOME)
+    }
+
+    @Composable
+    private fun Root() {
+        val settings = app.settingsStore.settings.collectAsStateWithLifecycle(null).value ?: return
+        val fonts = loadFonts(app.fonts, settings) ?: return
+        val iconVersion by app.iconVersion.collectAsStateWithLifecycle()
+        var section by rememberSaveable { mutableStateOf<Section?>(null) }
+        val background = settings.activeTheme.colors.background
+        val darkIcons = darkBarIcons(drawerOpen = true, wallpaperDarkText = false, background)
+        LaunchedEffect(darkIcons) {
+            WindowCompat.getInsetsController(window, window.decorView).run {
+                isAppearanceLightStatusBars = darkIcons
+                isAppearanceLightNavigationBars = darkIcons
+            }
+        }
+        BackHandler(enabled = section != null) { section = null }
+
+        CompositionLocalProvider(LocalIconLoader provides app.iconLoader, LocalIconVersion provides iconVersion) {
+            MuryoTheme(settings, fonts.launcher, fonts.clock) {
+                Column(Modifier.fillMaxSize().background(Color(background)).windowInsetsPadding(WindowInsets.safeDrawing)) {
+                    Header(stringResource(section?.title ?: R.string.settings)) {
+                        if (section != null) section = null else finish()
+                    }
+                    Box(Modifier.weight(1f)) { Content(section, settings, iconVersion) { section = it } }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Content(section: Section?, settings: MuryoSettings, iconVersion: Int, onSection: (Section) -> Unit) {
+        val update = app::updateSettings
+        if (section == Section.THEME) {
+            ThemeSection(
+                settings, update, themeResult,
+                // Arquivos .ron não têm um tipo próprio no Android.
+                onImport = { pickTheme.launch(arrayOf("*/*")) },
+                onImportSeen = { themeResult = null },
+            )
+            return
+        }
+        // Cada seção começa do topo.
+        key(section) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                when (section) {
+                    null -> SettingsRoot(
+                        settings, update,
+                        onSection = { if (it == Section.WALLPAPER) toast(R.string.not_yet) else onSection(it) },
+                        onMakeDefault = if (isDefault) null else ::makeDefault,
+                    )
+                    Section.HOME -> HomeSection(settings, update)
+                    Section.DRAWER -> DrawerSection(settings, update)
+                    Section.ICONS -> {
+                        val packs by produceState<List<IconPackInfo>?>(null, iconVersion) { value = app.iconPacks.installed() }
+                        IconSection(settings, update, packs)
+                    }
+                    Section.FONT -> {
+                        val families by produceState(emptyMap<String, FontFamily>(), settings.fonts) {
+                            value = settings.fonts.mapNotNull { font -> app.fonts.family(font.id)?.let { font.id to it } }.toMap()
+                        }
+                        FontSection(
+                            settings, update, families,
+                            onImport = { pickFont.launch(arrayOf("*/*")) },
+                            onDelete = ::deleteFont,
+                        )
+                    }
+                    Section.ANIMATION -> AnimationSection(settings, update)
+                    Section.THEME, Section.WALLPAPER -> Unit
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Header(title: String, onBack: () -> Unit) {
+        val ink = Color(LocalColors.current.text)
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back), tint = ink) }
+            Text(
+                title, Modifier.padding(start = 4.dp).semantics { heading() },
+                color = ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    private fun makeDefault() = askRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+
+    private fun readTheme(uri: Uri) {
+        lifecycleScope.launch {
+            val bytes = read(uri) { it.readNBytes(MAX_THEME_BYTES + 1) } ?: return@launch toast(R.string.file_failed)
+            themeResult = withContext(Dispatchers.Default) { importCosmicTheme(bytes, displayName(uri)) }
+        }
+    }
+
+    private fun readFont(uri: Uri) {
+        lifecycleScope.launch {
+            val name = displayName(uri)
+            val font = read(uri) { app.fonts.import(it, name) } ?: return@launch toast(R.string.font_invalid)
+            app.updateSettings { it.addFont(font) }
+        }
+    }
+
+    private fun deleteFont(id: String) {
+        // Primeiro ninguém mais usa a fonte; só depois o arquivo some.
+        app.scope.launch {
+            app.settingsStore.update { it.deleteFont(id) }
+            app.fonts.delete(id)
+        }
+    }
+
+    /** O arquivo vem de outro app, que pode negar o acesso ou falhar no meio. */
+    private suspend fun <T> read(uri: Uri, block: suspend (InputStream) -> T): T? = withContext(Dispatchers.IO) {
+        try {
+            contentResolver.openInputStream(uri)?.use { block(it) }
+        } catch (e: IOException) {
+            Log.w("Muryo", "Arquivo não lido", e)
+            null
+        } catch (e: SecurityException) {
+            Log.w("Muryo", "Arquivo sem permissão", e)
+            null
+        }
+    }
+
+    private suspend fun displayName(uri: Uri): String = withContext(Dispatchers.IO) {
+        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+        name ?: uri.lastPathSegment.orEmpty()
+    }
+
+    private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+}

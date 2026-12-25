@@ -12,6 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.theme.contrast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -26,6 +27,13 @@ fun wallpaperInk(darkText: Boolean): WallpaperInk =
     } else {
         WallpaperInk(Color.White, Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 8f))
     }
+
+fun clockInk(choice: ClockColor, wallpaperDarkText: Boolean, accent: Int): WallpaperInk = when (choice) {
+    ClockColor.AUTO -> wallpaperInk(wallpaperDarkText)
+    ClockColor.LIGHT -> wallpaperInk(darkText = false)
+    ClockColor.DARK -> wallpaperInk(darkText = true)
+    ClockColor.THEME -> wallpaperInk(darkText = contrast(accent, BLACK) < contrast(accent, WHITE)).copy(color = Color(accent))
+}
 
 val LocalWallpaperInk = staticCompositionLocalOf { wallpaperInk(darkText = false) }
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
@@ -147,6 +148,18 @@ class HomeScreenTest {
     fun relogioEscuroEmWallpaperClaro() {
         assertEquals(Color.White, wallpaperInk(darkText = false).color)
         assertTrue(wallpaperInk(darkText = true).color.luminance() < 0.05f)
+    }
+
+    @Test
+    fun corDoRelogioEscolhidaVenceOAutomatico() {
+        val accent = 0xFF7FD1AE.toInt()
+        val dark = wallpaperInk(darkText = true)
+        val light = wallpaperInk(darkText = false)
+        assertEquals(dark, clockInk(ClockColor.AUTO, wallpaperDarkText = true, accent))
+        assertEquals(light, clockInk(ClockColor.AUTO, wallpaperDarkText = false, accent))
+        assertEquals(light, clockInk(ClockColor.LIGHT, wallpaperDarkText = true, accent))
+        assertEquals(dark, clockInk(ClockColor.DARK, wallpaperDarkText = false, accent))
+        assertEquals(Color(accent), clockInk(ClockColor.THEME, wallpaperDarkText = false, accent).color)
     }
 
     @Test

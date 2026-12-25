@@ -19,7 +19,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.search.SearchIndex
+import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.AppKey
@@ -40,10 +42,11 @@ import dev.muryo.launcher.ui.LocalIconLoader
 import dev.muryo.launcher.ui.LocalIconVersion
 import dev.muryo.launcher.ui.LocalWallpaperInk
 import dev.muryo.launcher.ui.MuryoTheme
+import dev.muryo.launcher.ui.clockInk
 import dev.muryo.launcher.ui.darkBarIcons
-import dev.muryo.launcher.ui.wallpaperInk
 import dev.muryo.launcher.ui.wallpaperPrefersDarkText
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -55,7 +58,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // Sem isso, o sistema pinta uma faixa atrás dos três botões.
         window.isNavigationBarContrastEnforced = false
-        lifecycleScope.launch { fillDockOnFirstRun() }
+        lifecycleScope.launch {
+            // Vale na primeira abertura e depois de restaurar o padrão.
+            app.settingsStore.settings.map { it.home.dockApps == null }.distinctUntilChanged()
+                .collect { empty -> if (empty) fillDock() }
+        }
         setContent { Root() }
     }
 
@@ -75,8 +82,7 @@ class MainActivity : ComponentActivity() {
         drawer.hideNow()
     }
 
-    private suspend fun fillDockOnFirstRun() {
-        if (app.settingsStore.settings.first().home.dockApps != null) return
+    private suspend fun fillDock() {
         val dock = app.apps.defaultDock()
         updateHome { if (it.dockApps == null) it.copy(dockApps = dock) else it }
     }
@@ -94,7 +100,18 @@ class MainActivity : ComponentActivity() {
 
         // Na tela inicial, voltar não faz nada.
         BackHandler {}
-        val darkText by wallpaperPrefersDarkText(this)
+        val fonts = loadFonts(app.fonts, settings) ?: return
+
+        // Confere o pack ao abrir e sempre que algum app muda.
+        LaunchedEffect(settings.iconPack, iconVersion) {
+            if (settings.iconPack != null && app.dropMissingPack()) toast(R.string.pack_removed)
+        }
+        val wallpaperDarkText by wallpaperPrefersDarkText(this)
+        val darkText = when (settings.home.clockColor) {
+            ClockColor.DARK -> true
+            ClockColor.LIGHT -> false
+            else -> wallpaperDarkText
+        }
         val darkIcons = darkBarIcons(drawer.open, darkText, settings.activeTheme.colors.background)
         LaunchedEffect(darkIcons) {
             WindowCompat.getInsetsController(window, window.decorView).run {
@@ -105,9 +122,10 @@ class MainActivity : ComponentActivity() {
         CompositionLocalProvider(
             LocalIconLoader provides app.iconLoader,
             LocalIconVersion provides iconVersion,
-            LocalWallpaperInk provides wallpaperInk(darkText),
+            LocalWallpaperInk provides
+                clockInk(settings.home.clockColor, wallpaperDarkText, settings.activeTheme.colors.accent),
         ) {
-            MuryoTheme(settings, null, null) {
+            MuryoTheme(settings, fonts.launcher, fonts.clock) {
                 val height = remember { intArrayOf(1) }
                 Box(Modifier.fillMaxSize().onSizeChanged { height[0] = it.height.coerceAtLeast(1) }) {
                     HomeScreen(
@@ -128,8 +146,9 @@ class MainActivity : ComponentActivity() {
         when (event) {
             HomeEvent.OpenDrawer -> drawer.show()
             HomeEvent.OpenSearch -> drawer.show(focusSearch = true)
-            // As telas chegam nas etapas 10 e 13.
-            HomeEvent.OpenSettings, HomeEvent.ChangeWallpaper -> toast(R.string.not_yet)
+            HomeEvent.OpenSettings -> startActivity(Intent(this, SettingsActivity::class.java))
+            // Chega na etapa 13.
+            HomeEvent.ChangeWallpaper -> toast(R.string.not_yet)
             is HomeEvent.Launch -> open(event.key)
             is HomeEvent.PickFor -> drawer.show(DrawerMode.Pick(event.ref))
             is HomeEvent.Remove -> updateHome { it.put(event.ref, null) }
@@ -160,7 +179,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateHome(change: (HomeSettings) -> HomeSettings) {
-        app.scope.launch { app.settingsStore.update { it.copy(home = change(it.home)) } }
+        app.updateSettings { it.copy(home = change(it.home)) }
     }
 
     private fun open(key: AppKey) {

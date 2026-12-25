@@ -1,0 +1,211 @@
+package dev.muryo.launcher.ui.settings
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.muryo.launcher.R
+import dev.muryo.launcher.settings.BORDER_WIDTH_RANGE
+import dev.muryo.launcher.settings.BuiltInTheme
+import dev.muryo.launcher.settings.CORNER_RANGE
+import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.MuryoTheme
+import dev.muryo.launcher.settings.ThemeColors
+import dev.muryo.launcher.settings.activeTheme
+import dev.muryo.launcher.theme.ImportResult
+import dev.muryo.launcher.theme.MIN_CONTRAST
+import dev.muryo.launcher.theme.addTheme
+import dev.muryo.launcher.theme.applyTheme
+import dev.muryo.launcher.theme.contrast
+import dev.muryo.launcher.theme.deleteTheme
+import dev.muryo.launcher.theme.duplicateTheme
+import dev.muryo.launcher.theme.editActiveTheme
+import dev.muryo.launcher.theme.renameTheme
+import dev.muryo.launcher.theme.toHex
+import dev.muryo.launcher.ui.ItemMenu
+import dev.muryo.launcher.ui.LocalColors
+import dev.muryo.launcher.ui.MenuItem
+import kotlin.math.roundToInt
+
+private enum class ColorSlot(
+    @StringRes val title: Int,
+    val get: (ThemeColors) -> Int,
+    val set: (ThemeColors, Int) -> ThemeColors,
+    /** Se mudar esta cor pode deixar o texto ilegível. */
+    val affectsText: Boolean = false,
+) {
+    BACKGROUND(R.string.color_background, { it.background }, { c, v -> c.copy(background = v) }, true),
+    SURFACE(R.string.color_surface, { it.surface }, { c, v -> c.copy(surface = v) }, true),
+    SURFACE2(R.string.color_surface2, { it.surface2 }, { c, v -> c.copy(surface2 = v) }, true),
+    TEXT(R.string.color_text, { it.text }, { c, v -> c.copy(text = v) }, true),
+    ACCENT(R.string.color_accent, { it.accent }, { c, v -> c.copy(accent = v) }),
+    BORDER(R.string.color_border, { it.border }, { c, v -> c.copy(border = v) }),
+    ALERT(R.string.color_alert, { it.alert }, { c, v -> c.copy(alert = v) }),
+    ;
+
+    fun hardToRead(colors: ThemeColors, candidate: Int): Boolean {
+        if (!affectsText) return false
+        val new = set(colors, candidate)
+        val behind = if (this == TEXT) listOf(new.background, new.surface) else listOf(candidate)
+        return behind.any { contrast(new.text, it) < MIN_CONTRAST }
+    }
+}
+
+/** A prévia fica fixa no topo; o resto rola. */
+@Composable
+fun ThemeSection(
+    settings: MuryoSettings,
+    onUpdate: SettingsUpdate,
+    result: ImportResult?,
+    onImport: () -> Unit,
+    onImportSeen: () -> Unit,
+) {
+    val active = settings.activeTheme
+    var draft by remember(active) { mutableStateOf(active) }
+    val scroll = rememberScrollState()
+    var editing by remember { mutableStateOf<ColorSlot?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        ThemePreview(draft)
+        editing?.let { slot ->
+            ColorEditor(
+                stringResource(slot.title), slot.get(active.colors),
+                hardToRead = { slot.hardToRead(active.colors, it) },
+                onPreview = { draft = active.copy(colors = slot.set(active.colors, it)) },
+                onSave = { color ->
+                    editing = null
+                    onUpdate { all -> all.editActiveTheme { it.copy(colors = slot.set(it.colors, color)) } }
+                },
+                onDismiss = {
+                    editing = null
+                    draft = active
+                },
+            )
+            return@Column
+        }
+        Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            Heading(stringResource(R.string.my_themes))
+            for (theme in listOf(BuiltInTheme) + settings.themes) {
+                ThemeRow(theme, selected = theme.id == active.id, onUpdate)
+            }
+            ActionRow(stringResource(R.string.import_theme), stringResource(R.string.import_theme_hint), onClick = onImport)
+
+            Heading(stringResource(R.string.borders))
+            SliderRow(
+                stringResource(R.string.corners), active.borders.cornerDp, CORNER_RANGE,
+                format = { "${it.roundToInt()} dp" },
+                onPreview = { draft = draft.copy(borders = draft.borders.copy(cornerDp = it)) },
+            ) { value ->
+                val corner = value.roundToInt().toFloat()
+                onUpdate { all -> all.editActiveTheme { it.copy(borders = it.borders.copy(cornerDp = corner)) } }
+            }
+            SliderRow(
+                stringResource(R.string.thickness), active.borders.widthDp, BORDER_WIDTH_RANGE,
+                format = { "%.1f dp".format(halves(it)) },
+                onPreview = { draft = draft.copy(borders = draft.borders.copy(widthDp = it)) },
+            ) { value ->
+                onUpdate { all -> all.editActiveTheme { it.copy(borders = it.borders.copy(widthDp = halves(value))) } }
+            }
+
+            Heading(stringResource(R.string.colors))
+            for (slot in ColorSlot.entries) {
+                val color = slot.get(active.colors)
+                ActionRow(stringResource(slot.title), toHex(color), trailing = { Swatch(color, 32) }) { editing = slot }
+            }
+        }
+    }
+
+    when (result) {
+        null -> Unit
+        ImportResult.Invalid -> ThemedDialog(
+            null, stringResource(R.string.ok), onImportSeen, onImportSeen, cancel = false,
+        ) { Text(stringResource(R.string.theme_invalid)) }
+        is ImportResult.Ok -> ThemedDialog(
+            result.theme.name, stringResource(R.string.apply),
+            onConfirm = {
+                onUpdate { it.addTheme(result.theme, activate = true) }
+                onImportSeen()
+            },
+            onDismiss = onImportSeen,
+        ) { ThemePreview(result.theme) }
+    }
+}
+
+/** Espessura de meio em meio dp. */
+private fun halves(value: Float) = (value * 2).roundToInt() / 2f
+
+private enum class ThemeDialog { RENAME, DELETE }
+
+@Composable
+private fun ThemeRow(theme: MuryoTheme, selected: Boolean, onUpdate: SettingsUpdate) {
+    var menu by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<ThemeDialog?>(null) }
+    val own = theme.id != BuiltInTheme.id
+
+    RadioRow(
+        theme.name, selected,
+        trailing = {
+            Swatches(theme.colors)
+            Box {
+                IconButton({ menu = true }) {
+                    Icon(
+                        painterResource(R.drawable.ic_more), stringResource(R.string.theme_options, theme.name),
+                        tint = Color(LocalColors.current.text),
+                    )
+                }
+                ItemMenu(
+                    menu, { menu = false },
+                    buildList {
+                        if (own) add(MenuItem(stringResource(R.string.rename)) { dialog = ThemeDialog.RENAME })
+                        add(MenuItem(stringResource(R.string.duplicate)) { onUpdate { it.duplicateTheme(theme.id) } })
+                        if (own) add(MenuItem(stringResource(R.string.delete), alert = true) { dialog = ThemeDialog.DELETE })
+                    },
+                )
+            }
+        },
+    ) { onUpdate { it.applyTheme(theme.id) } }
+
+    when (dialog) {
+        null -> Unit
+        ThemeDialog.RENAME -> {
+            var name by remember { mutableStateOf(theme.name) }
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                TextInput(name, stringResource(R.string.theme_name), Modifier.testTag("nome")) { name = it }
+                SaveRow(
+                    enabled = name.isNotBlank(),
+                    onSave = {
+                        dialog = null
+                        onUpdate { it.renameTheme(theme.id, name) }
+                    },
+                    onDismiss = { dialog = null },
+                )
+            }
+        }
+        ThemeDialog.DELETE -> ThemedDialog(
+            null, stringResource(R.string.delete),
+            onConfirm = {
+                dialog = null
+                onUpdate { it.deleteTheme(theme.id) }
+            },
+            onDismiss = { dialog = null },
+            alert = true,
+        ) { Text(stringResource(R.string.delete_theme_text, theme.name)) }
+    }
+}

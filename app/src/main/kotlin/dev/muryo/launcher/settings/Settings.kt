@@ -14,6 +14,9 @@ enum class AnimationSpeed(val factor: Float) { NORMAL(1f), FAST(0.5f), OFF(0f) }
 
 enum class ThemeOrigin { BUILT_IN, IMPORTED, EDITED }
 
+/** Cor do texto que fica sobre o wallpaper. */
+enum class ClockColor { AUTO, LIGHT, DARK, THEME }
+
 enum class LayoutPreset { A, B, C }
 
 const val ROW_SLOTS = 4
@@ -28,6 +31,7 @@ data class HomeSettings(
     val rowEnabled: Boolean = false,
     val rowApps: List<AppKey?> = List(ROW_SLOTS) { null },
     val clockEnabled: Boolean = true,
+    val clockColor: ClockColor = ClockColor.AUTO,
 )
 
 @Serializable

@@ -4,10 +4,13 @@ import android.app.Application
 import dev.muryo.launcher.apps.AppRepository
 import dev.muryo.launcher.apps.SystemAppSource
 import dev.muryo.launcher.apps.UsageStore
+import dev.muryo.launcher.fonts.FontStore
 import dev.muryo.launcher.icons.IconLoader
 import dev.muryo.launcher.icons.IconPacks
 import dev.muryo.launcher.icons.SystemAppIcons
+import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SettingsStore
+import dev.muryo.launcher.settings.withoutMissingPack
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +28,7 @@ class MuryoApp : Application() {
 
     val settingsStore by lazy { SettingsStore(File(filesDir, "opcoes.json"), scope) }
     val usage by lazy { UsageStore(File(filesDir, "uso.json"), scope) }
+    val fonts by lazy { FontStore(File(filesDir, "fonts")) }
     val iconPacks by lazy { IconPacks(this) }
     val iconLoader by lazy { IconLoader(iconPacks, SystemAppIcons(this), resources.displayMetrics.density) }
 
@@ -43,6 +47,18 @@ class MuryoApp : Application() {
                 }
             }
         }
+    }
+
+    fun updateSettings(change: (MuryoSettings) -> MuryoSettings) {
+        scope.launch { settingsStore.update(change) }
+    }
+
+    /** Esquece o pack desinstalado. Devolve `true` se precisou mudar. */
+    suspend fun dropMissingPack(): Boolean {
+        val installed = iconPacks.installed().mapTo(HashSet()) { it.packageName }
+        var dropped = false
+        settingsStore.update { old -> old.withoutMissingPack(installed).also { dropped = it != old } }
+        return dropped
     }
 
     /** Atualiza os ícones de calendário quando o dia muda. */
