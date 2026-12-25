@@ -33,7 +33,11 @@ fun clockInk(choice: ClockColor, wallpaperDarkText: Boolean, accent: Int): Wallp
     ClockColor.AUTO -> wallpaperInk(wallpaperDarkText)
     ClockColor.LIGHT -> wallpaperInk(darkText = false)
     ClockColor.DARK -> wallpaperInk(darkText = true)
-    ClockColor.THEME -> wallpaperInk(darkText = contrast(accent, BLACK) < contrast(accent, WHITE)).copy(color = Color(accent))
+    // Uma cor do tema pode ser parecida com a do wallpaper: o contorno precisa ser bem mais forte.
+    ClockColor.THEME -> {
+        val halo = if (contrast(accent, BLACK) < contrast(accent, WHITE)) Color.White else Color.Black
+        WallpaperInk(Color(accent), Shadow(halo.copy(alpha = 0.95f), Offset.Zero, 18f))
+    }
 }
 
 val LocalWallpaperInk = staticCompositionLocalOf { wallpaperInk(darkText = false) }

@@ -208,7 +208,7 @@ private fun ThemeRow(theme: MuryoTheme, selected: Boolean, onUpdate: SettingsUpd
             Column(Modifier.padding(horizontal = 20.dp).bringIntoViewRequester(whole)) {
                 TextInput(
                     name, stringResource(R.string.theme_name), Modifier.testTag("nome"),
-                    onDone = { if (name.isNotBlank()) save() },
+                    onDone = { if (name.isNotBlank()) save() }, focus = true,
                 ) { name = it }
                 SaveRow(
                     enabled = name.isNotBlank(),

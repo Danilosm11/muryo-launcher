@@ -161,5 +161,5 @@ internal fun FolderNameDialog(folder: Folder, onDismiss: () -> Unit, onRename: (
     ThemedDialog(
         stringResource(R.string.folder_name), stringResource(R.string.save),
         onConfirm = { onRename(name) }, onDismiss = onDismiss,
-    ) { TextInput(name, stringResource(R.string.folder_name), Modifier.testTag("nome"), onDone = { onRename(name) }) { name = it } }
+    ) { TextInput(name, stringResource(R.string.folder_name), Modifier.testTag("nome"), onDone = { onRename(name) }, focus = true) { name = it } }
 }

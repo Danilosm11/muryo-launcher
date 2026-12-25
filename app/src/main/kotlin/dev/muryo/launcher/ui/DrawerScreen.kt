@@ -269,7 +269,7 @@ fun DrawerScreen(
                     Modifier.align(Alignment.Center), color = Color(LocalColors.current.text), textAlign = TextAlign.Center,
                 )
             } else {
-                Results(results, state.query, drawer) { key, content ->
+                Results(results, state.query, state.visits, drawer) { key, content ->
                     AppCell(key, browse = mode is DrawerMode.Browse, rowAvailable, choose, addTo, onEvent, content)
                 }
             }
@@ -293,7 +293,7 @@ private fun AppKey.listKey() = "$packageName/$activity/$userSerial"
 
 /** Roda antes da medição do mesmo quadro: rolar depois mediria a lista duas vezes por letra. */
 @Composable
-private fun OnQueryChange(query: String, action: () -> Unit) {
+private fun OnQueryChange(query: Any, action: () -> Unit) {
     val last = remember { arrayOf(query) }
     SideEffect {
         if (last[0] != query) {
@@ -307,12 +307,13 @@ private fun OnQueryChange(query: String, action: () -> Unit) {
 private fun Results(
     results: List<AppEntry>,
     query: String,
+    visits: Int,
     drawer: DrawerSettings,
     cell: @Composable (AppKey, @Composable () -> Unit) -> Unit,
 ) {
     if (drawer.layout == DrawerLayout.GRID) {
         val grid = rememberLazyGridState()
-        OnQueryChange(query) { grid.requestScrollToItem(0) }
+        OnQueryChange(query to visits) { grid.requestScrollToItem(0) }
         LazyVerticalGrid(
             GridCells.Fixed(drawer.columns), Modifier.fillMaxSize(), grid,
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -324,7 +325,7 @@ private fun Results(
         }
     } else {
         val list = rememberLazyListState()
-        OnQueryChange(query) { list.requestScrollToItem(0) }
+        OnQueryChange(query to visits) { list.requestScrollToItem(0) }
         // As letras só fazem sentido na ordem alfabética, sem busca.
         val letters = remember(results, query) {
             if (query.isNotBlank()) {

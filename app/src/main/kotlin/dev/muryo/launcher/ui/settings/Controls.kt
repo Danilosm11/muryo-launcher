@@ -26,13 +26,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
@@ -40,8 +44,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
@@ -274,13 +280,23 @@ fun TextInput(
     modifier: Modifier = Modifier,
     error: Boolean = false,
     onDone: (() -> Unit)? = null,
+    focus: Boolean = false,
     onChange: (String) -> Unit,
 ) {
+    // O cursor começa no fim do texto que já existe.
+    var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val requester = remember { FocusRequester() }
+    if (focus) LaunchedEffect(requester) { requester.requestFocus() }
     val colors = LocalColors.current
     val shape = RoundedCornerShape(LocalBorders.current.cornerDp.coerceAtMost(24f).dp)
     BasicTextField(
-        value, onChange,
+        if (typed.text == value) typed else typed.copy(text = value),
+        {
+            typed = it
+            if (it.text != value) onChange(it.text)
+        },
         modifier
+            .focusRequester(requester)
             .fillMaxWidth()
             .semantics { contentDescription = label }
             .clip(shape)

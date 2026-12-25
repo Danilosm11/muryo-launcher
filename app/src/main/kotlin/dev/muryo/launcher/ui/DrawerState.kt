@@ -35,6 +35,10 @@ class DrawerState {
     var request by mutableIntStateOf(0)
         private set
 
+    /** Quantas vezes já fechou: cada abertura começa no topo da lista. */
+    var visits by mutableIntStateOf(0)
+        private set
+
     fun show(mode: DrawerMode = DrawerMode.Browse, focusSearch: Boolean = false) {
         this.mode = mode
         query = ""
@@ -60,6 +64,7 @@ class DrawerState {
     internal fun closed() {
         query = ""
         mode = DrawerMode.Browse
+        visits++
     }
 
     fun drag(fraction: Float) {

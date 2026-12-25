@@ -1,19 +1,21 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.apps.*
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.search.SearchIndex
@@ -185,5 +187,43 @@ class GavetaSeguraTest {
             }
         }
         assertEquals("duas linhas iguais 'Chrome'", 1, count("Chrome"))
+    }
+
+    private fun reabreNoTopo(layout: dev.muryo.launcher.settings.DrawerLayout) {
+        val many = (10..99).map { AppEntry(AppKey("p$it", "M", 0), "App $it") }
+        val base = MuryoSettings()
+        val settings = base.copy(drawer = base.drawer.copy(layout = layout))
+        val state = DrawerState().apply { show() }
+        rule.setContent {
+            MuryoTheme(settings, null, null) { DrawerScreen(state, settings, SearchIndex(many), many.associateBy { it.key }, emptyMap()) {} }
+        }
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performTouchInput { repeat(3) { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -700f)); up() } }
+        rule.waitForIdle()
+        assertEquals("controle: rolou", 0, count("App 10"))
+        rule.runOnIdle { state.hideNow() }
+        rule.runOnIdle { state.show() }
+        rule.waitForIdle()
+        assertEquals(1, count("App 10"))
+    }
+
+    @Test
+    fun gradeReabreNoTopo() = reabreNoTopo(dev.muryo.launcher.settings.DrawerLayout.GRID)
+
+    @Test
+    fun listaReabreNoTopo() = reabreNoTopo(dev.muryo.launcher.settings.DrawerLayout.LIST)
+
+    @Test
+    fun campoDeNomeJaVemComOCursorNoFim() {
+        var name by mutableStateOf("Web")
+        rule.setContent {
+            MuryoTheme(MuryoSettings(), null, null) {
+                dev.muryo.launcher.ui.settings.TextInput(name, "Nome", Modifier.testTag("nome"), focus = true) { name = it }
+            }
+        }
+        val field = rule.onNodeWithTag("nome").fetchSemanticsNode().config
+        assertTrue(field[SemanticsProperties.Focused])
+        assertEquals(androidx.compose.ui.text.TextRange(3), field[SemanticsProperties.TextSelectionRange])
+        rule.onNodeWithTag("nome").performTextInput("s")
+        assertEquals("Webs", name)
     }
 }
