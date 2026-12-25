@@ -76,9 +76,13 @@ internal fun FolderAppsScreen(
     var chosen by remember { mutableStateOf(folder?.apps.orEmpty().toSet()) }
     var name by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
-    val shown = remember(all, query) { if (query.isBlank()) all else index.query(query, emptyMap()).filter { it.key !in hidden } }
     val word = stringResource(R.string.folder)
     val homes = LocalFolders.current.filter { it.id != folder?.id }.flatMap { other -> other.apps.map { it to other.name.ifEmpty { word } } }.toMap()
+    // Quem já está em outra pasta vai para o fim, sem mudar a ordem entre eles.
+    val shown = remember(all, query, homes) {
+        val found = if (query.isBlank()) all else index.query(query, emptyMap()).filter { it.key !in hidden }
+        found.sortedBy { it.key in homes }
+    }
     Column(
         Modifier.fillMaxSize().testTag("escolher-apps").background(Color(colors.background))
             // Os toques não passam para a gaveta, que está atrás.

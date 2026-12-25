@@ -492,4 +492,19 @@ class DrawerScreenTest {
         assertEquals("p", fill.folder)
         assertEquals(folder.apps.toSet() + entries.first { it.label == "Zoom" }.key, fill.apps.toSet())
     }
+
+    @Test
+    fun appsDeOutraPastaVaoParaOFimDaLista() {
+        settings = settings.copy(drawer = settings.drawer.copy(folders = listOf(folder)))
+        show()
+        fun top(label: String) = rule.onNode(hasTestTag("marcar") and hasText(label)).fetchSemanticsNode().boundsInRoot.top
+        rule.onNodeWithContentDescription("Nova pasta").performClick()
+        assertTrue(top("Zoom") < top("Calculadora") && top("Calculadora") < top("Câmera"))
+        rule.onNode(hasTestTag("marcar") and hasText("Câmera") and hasText("Já está em: Pasta")).assertExists()
+        rule.onNodeWithText("Cancelar").performClick()
+        // Na própria pasta, os apps dela ficam na ordem de sempre.
+        rule.onNodeWithTag("pasta-da-gaveta").performClick()
+        rule.onNodeWithText("Adicionar apps").performClick()
+        assertTrue(top("Calculadora") < top("Zoom"))
+    }
 }
