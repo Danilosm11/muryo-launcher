@@ -10,8 +10,10 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 ./gradlew :app:assembleRelease
-adb install -r app/build/outputs/apk/release/app-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-0.2-release.apk
 ```
+
+O número no nome do arquivo é a versão, definida no começo de `app/build.gradle.kts`.
 
 ## Testar
 

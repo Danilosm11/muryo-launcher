@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Suba os dois a cada versão instalada; o nome vai para o arquivo do APK.
+val appVersion = "0.2"
+val appVersionCode = 2
+
+base { archivesName = "muryo-launcher-$appVersion" }
+
 android {
     namespace = "dev.muryo.launcher"
     compileSdk = 37
@@ -14,8 +20,8 @@ android {
         applicationId = "dev.muryo.launcher"
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = appVersionCode
+        versionName = appVersion
     }
     buildTypes {
         release {
