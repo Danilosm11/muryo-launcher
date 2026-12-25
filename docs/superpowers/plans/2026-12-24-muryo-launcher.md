@@ -6,7 +6,7 @@
 
 **Architecture:** App nativo de um módulo (`:app`), mais um módulo de medição (`:benchmark`). A lógica (leitura do `.ron`, busca, temas, escolha de ícone) fica em funções Kotlin puras, testadas no computador. As telas Compose recebem estado pronto e devolvem eventos; um único `SettingsStore` guarda todas as opções.
 
-**Tech Stack:** Kotlin 2.5.0, AGP 9.5.3, Gradle 9.9.4, Compose BOM 2026.12.00, Activity Compose 1.13.1, Lifecycle 2.11.1, DataStore 1.3.0, kotlinx.serialization 1.13.0, Coroutines 1.11.0, JUnit 4.13.2, Robolectric 4.18.1, Macrobenchmark 1.5.0.
+**Tech Stack:** Kotlin 2.5.0, AGP 9.5.3, Gradle 9.9.4, Compose BOM 2026.09.00, Activity Compose 1.13.1, Lifecycle 2.11.1, DataStore 1.3.0, kotlinx.serialization 1.13.0, Coroutines 1.11.0, JUnit 4.13.2, Robolectric 4.18.1, Macrobenchmark 1.5.0.
 
 **Spec:** `docs/superpowers/specs/2026-12-24-launcher-android-design.md`
 
