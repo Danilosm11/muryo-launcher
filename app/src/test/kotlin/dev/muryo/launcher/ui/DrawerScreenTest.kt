@@ -312,4 +312,20 @@ class DrawerScreenTest {
         // Uma tecla física faz o Android procurar onde pôr o foco.
         rule.onNode(hasSetTextAction()).requestFocus().assertIsNotFocused()
     }
+
+    @Test
+    fun nomesCompridosNaoEncostam() {
+        entries = listOf("$LONG A", "$LONG B").map(::entry)
+        show()
+        val (a, b) = rule.onAllNodesWithText(LONG, substring = true, useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        assertTrue("${b.left - a.right}", b.left - a.right >= 4 * 3)
+    }
+
+    @Test
+    fun botaoTambemPoeNaTelaInicial() {
+        show()
+        rule.onNodeWithText("Mapas").performTouchInput { longClick() }
+        rule.onNodeWithText("Adicionar à tela inicial").performClick()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.AddTo(Slots.GRID, entry("Mapas").key)), events)
+    }
 }

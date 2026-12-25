@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
@@ -266,7 +268,14 @@ fun InfoRow(title: String, hint: String, titleStyle: TextStyle, trailing: @Compo
 
 /** Campo de uma linha com as bordas do tema. */
 @Composable
-fun TextInput(value: String, label: String, modifier: Modifier = Modifier, error: Boolean = false, onChange: (String) -> Unit) {
+fun TextInput(
+    value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    error: Boolean = false,
+    onDone: (() -> Unit)? = null,
+    onChange: (String) -> Unit,
+) {
     val colors = LocalColors.current
     val shape = RoundedCornerShape(LocalBorders.current.cornerDp.coerceAtMost(24f).dp)
     BasicTextField(
@@ -281,7 +290,8 @@ fun TextInput(value: String, label: String, modifier: Modifier = Modifier, error
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color(readableText(colors.text, listOf(colors.surface2)))),
         cursorBrush = SolidColor(Color(colors.accent)),
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { if (onDone != null) onDone() else defaultKeyboardAction(ImeAction.Done) }),
     )
 }
 

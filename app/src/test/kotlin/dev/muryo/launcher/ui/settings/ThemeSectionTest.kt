@@ -1,5 +1,7 @@
 package dev.muryo.launcher.ui.settings
 
+import dev.muryo.launcher.theme.duplicateTheme
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -174,5 +176,16 @@ class ThemeSectionTest {
         rule.onNodeWithTag("hex").performTextReplacement("#20242D")
         rule.waitForIdle()
         rule.onNodeWithText(LOW_CONTRAST).assertExists()
+    }
+
+    @Test
+    fun okDoTecladoSalvaONome() {
+        settings = settings.duplicateTheme(BuiltInTheme.id)
+        show()
+        rule.onNodeWithContentDescription("Opções de Muryo (cópia)").performClick()
+        rule.onNodeWithText("Renomear").performClick()
+        rule.onNodeWithTag("nome").performTextReplacement("Meu")
+        rule.onNodeWithTag("nome").performImeAction()
+        assertEquals("Meu", settings.themes.single().name)
     }
 }

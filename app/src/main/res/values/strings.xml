@@ -40,7 +40,7 @@
     <string name="layout_c_hint">Sem busca na tela inicial, gaveta em lista</string>
     <string name="make_default">Definir como launcher padrão</string>
     <string name="reset">Restaurar padrão</string>
-    <string name="reset_text">Todas as opções voltam ao padrão, incluindo os apps do dock e da fileira. Seus temas e fontes importados continuam guardados.</string>
+    <string name="reset_text">Todas as opções voltam ao padrão, incluindo os apps do dock, da fileira e da tela inicial. Seus temas e fontes importados continuam guardados.</string>
     <string name="reset_confirm">Restaurar</string>
     <string name="search">Busca</string>
     <string name="place_bottom">Embaixo</string>
@@ -51,7 +51,7 @@
     <string name="row">Fileira de apps</string>
     <string name="clock">Relógio e data</string>
     <string name="clock_color">Cor do relógio</string>
-    <string name="clock_color_hint">Também vale para os nomes da fileira.</string>
+    <string name="clock_color_hint">Também vale para os nomes dos apps na tela inicial.</string>
     <string name="clock_auto">Automática</string>
     <string name="clock_light">Clara</string>
     <string name="clock_dark">Escura</string>
@@ -125,8 +125,13 @@
     <string name="already_in_dock">Este app já está no dock</string>
     <string name="already_in_row">Este app já está na fileira</string>
     <string name="open_drawer">Abrir a gaveta</string>
-    <string name="row_labels">Nomes na fileira</string>
+    <string name="row_labels">Nomes dos apps na tela inicial</string>
     <string name="pack_missing">Não está instalado. Os ícones originais aparecem enquanto isso.</string>
     <string name="font_failed">Não foi possível importar este arquivo. Tente de novo ou veja se há espaço livre.</string>
     <string name="no_file_app">Nenhum app de arquivos encontrado</string>
+    <string name="add_to_home">Adicionar à tela inicial</string>
+    <string name="added_to_home">Adicionado à tela inicial</string>
+    <string name="already_in_home">Este app já está na tela inicial</string>
+    <string name="slot_up">Mover para cima</string>
+    <string name="slot_down">Mover para baixo</string>
 </resources>

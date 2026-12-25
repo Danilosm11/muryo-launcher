@@ -13,6 +13,7 @@ import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.ICON_SIZE_RANGE
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
+import dev.muryo.launcher.settings.writesOnWallpaper
 import kotlin.math.roundToInt
 
 @Composable
@@ -36,11 +37,9 @@ fun HomeSection(settings: MuryoSettings, onUpdate: SettingsUpdate) {
         }
     }
     SwitchRow(stringResource(R.string.row), home.rowEnabled) { on -> change { it.copy(rowEnabled = on) } }
-    if (home.rowEnabled) {
-        SwitchRow(stringResource(R.string.row_labels), home.rowLabels) { on -> change { it.copy(rowLabels = on) } }
-    }
+    SwitchRow(stringResource(R.string.row_labels), home.rowLabels) { on -> change { it.copy(rowLabels = on) } }
     SwitchRow(stringResource(R.string.clock), home.clockEnabled) { on -> change { it.copy(clockEnabled = on) } }
-    if (home.clockEnabled || home.rowEnabled) {
+    if (home.writesOnWallpaper) {
         ChoiceRow(
             stringResource(R.string.clock_color),
             listOf(

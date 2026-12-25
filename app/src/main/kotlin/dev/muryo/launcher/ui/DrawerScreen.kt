@@ -356,10 +356,18 @@ private fun AppCell(
     content: @Composable () -> Unit,
 ) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
+    val drag = LocalHomeDrag.current
     Box(
         Modifier.fillMaxWidth().testTag("app").combinedClickable(
             onClick = { choose(key) },
-            onLongClick = if (browse) ({ menu = true }) else null,
+            onLongClick = if (browse) {
+                {
+                    menu = true
+                    drag?.arm(key, from = null) { menu = false }
+                }
+            } else {
+                null
+            },
         ),
         Alignment.Center,
     ) {
@@ -370,7 +378,10 @@ private fun AppCell(
                 onDismiss = { menu = false },
                 items = buildList {
                     add(MenuItem(stringResource(R.string.add_to_dock)) { addTo(Slots.DOCK, key) })
-                    if (rowAvailable) add(MenuItem(stringResource(R.string.add_to_row)) { addTo(Slots.ROW, key) })
+                    if (rowAvailable) {
+                        add(MenuItem(stringResource(R.string.add_to_row)) { addTo(Slots.ROW, key) })
+                        add(MenuItem(stringResource(R.string.add_to_home)) { addTo(Slots.GRID, key) })
+                    }
                     add(MenuItem(stringResource(R.string.app_info)) { onEvent(DrawerEvent.Info(key)) })
                     add(MenuItem(stringResource(R.string.uninstall), alert = true) { onEvent(DrawerEvent.Uninstall(key)) })
                 },
@@ -392,7 +403,7 @@ private fun GridItem(app: AppEntry, drawer: DrawerSettings) {
         AppIcon(app.key, drawer.iconSizeDp)
         if (drawer.showLabels) {
             Text(
-                app.label, Modifier.padding(top = 6.dp),
+                app.label, Modifier.padding(top = 6.dp, start = 3.dp, end = 3.dp),
                 color = Color(LocalColors.current.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
             )

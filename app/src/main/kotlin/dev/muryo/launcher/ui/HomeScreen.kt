@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -64,6 +66,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.R
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.GRID_COLUMNS
+import dev.muryo.launcher.settings.GRID_ROWS
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
@@ -83,6 +87,8 @@ sealed interface HomeEvent {
     data class Launch(val key: AppKey) : HomeEvent
     data class PickFor(val ref: SlotRef) : HomeEvent
     data class Remove(val ref: SlotRef) : HomeEvent
+    /** Soltar um app em [to]; [from] é nulo quando ele veio da gaveta. */
+    data class Drop(val key: AppKey, val from: SlotRef?, val to: SlotRef) : HomeEvent
     data class Move(val ref: SlotRef, val delta: Int) : HomeEvent
 }
 
@@ -98,6 +104,7 @@ fun HomeScreen(
     settings: MuryoSettings,
     apps: Map<AppKey, AppEntry>,
     onEvent: (HomeEvent) -> Unit,
+    gridAvailable: Boolean = true,
     onDrag: (Float) -> Unit = {},
     onDragCancel: () -> Unit = {},
 ) {
@@ -146,7 +153,7 @@ fun HomeScreen(
         ) {
             if (home.search == SearchPlace.TOP) SearchBar { onEvent(HomeEvent.OpenSearch) }
             if (home.clockEnabled) Clock()
-            Spacer(Modifier.weight(1f))
+            if (gridAvailable) SlotGrid(settings, apps, onEvent, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
             if (home.rowEnabled) SlotRow(Slots.ROW, settings, apps, onEvent, Modifier.testTag("fileira"))
             if (home.dockEnabled) {
                 SlotRow(
@@ -206,6 +213,43 @@ private fun SlotRow(
     }
 }
 
+private const val LABEL_ROOM = 24
+private const val SMALLEST_ICON = 24
+
+/** Os lugares livres. Vazios, não aparecem nem recebem toques: segurar ali ainda abre o menu da tela inicial. */
+@Composable
+private fun SlotGrid(
+    settings: MuryoSettings,
+    apps: Map<AppKey, AppEntry>,
+    onEvent: (HomeEvent) -> Unit,
+    modifier: Modifier,
+) {
+    val keys = settings.home.visible(Slots.GRID)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Com pouco espaço, primeiro o ícone encolhe; se nem assim couber, o nome sai.
+        val label = with(LocalDensity.current) { LABEL_ROOM.sp.toDp().value }
+        val height = maxHeight.value / GRID_ROWS - 4
+        val showLabel = settings.home.rowLabels && height - label >= SMALLEST_ICON
+        val room = minOf(height - if (showLabel) label else 0f, maxWidth.value / GRID_COLUMNS - 8)
+        val iconSize = settings.drawer.iconSizeDp.coerceAtMost(room.toInt()).coerceAtLeast(1)
+        Column {
+            for (row in 0 until GRID_ROWS) {
+                Row(Modifier.fillMaxWidth().weight(1f)) {
+                    for (column in 0 until GRID_COLUMNS) {
+                        val ref = SlotRef(Slots.GRID, row * GRID_COLUMNS + column)
+                        val app = keys[ref.index]?.let(apps.keys::current)?.let(apps::get)
+                        Box(
+                            Modifier.weight(1f).fillMaxHeight().testTag("grade-${ref.index}")
+                                .then(if (app == null) Modifier.dropTarget(ref) else Modifier),
+                            Alignment.Center,
+                        ) { if (app != null) Slot(ref, keys.size, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth()) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Slot(
     ref: SlotRef,
@@ -218,12 +262,22 @@ private fun Slot(
 ) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val description = app?.spoken ?: stringResource(R.string.add_app)
+    val drag = LocalHomeDrag.current
     Column(
         modifier
+            .dropTarget(ref)
+            .graphicsLayer { alpha = if (drag?.item?.from == ref) 0.3f else 1f }
             .semantics(mergeDescendants = true) { contentDescription = description }
             .combinedClickable(
                 onClick = { onEvent(if (app != null) HomeEvent.Launch(app.key) else HomeEvent.PickFor(ref)) },
-                onLongClick = { if (app != null) menu = true else onEvent(HomeEvent.PickFor(ref)) },
+                onLongClick = {
+                    if (app != null) {
+                        menu = true
+                        drag?.arm(app.key, ref) { menu = false }
+                    } else {
+                        onEvent(HomeEvent.PickFor(ref))
+                    }
+                },
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -254,8 +308,12 @@ private fun Slot(
             items = buildList {
                 add(MenuItem(stringResource(R.string.slot_replace)) { onEvent(HomeEvent.PickFor(ref)) })
                 add(MenuItem(stringResource(R.string.slot_remove)) { onEvent(HomeEvent.Remove(ref)) })
-                if (ref.index > 0) add(MenuItem(stringResource(R.string.slot_left)) { onEvent(HomeEvent.Move(ref, -1)) })
-                if (ref.index < count - 1) add(MenuItem(stringResource(R.string.slot_right)) { onEvent(HomeEvent.Move(ref, 1)) })
+                val grid = ref.slots == Slots.GRID
+                val width = if (grid) GRID_COLUMNS else count
+                if (ref.index % width > 0) add(MenuItem(stringResource(R.string.slot_left)) { onEvent(HomeEvent.Move(ref, -1)) })
+                if (ref.index % width < width - 1) add(MenuItem(stringResource(R.string.slot_right)) { onEvent(HomeEvent.Move(ref, 1)) })
+                if (grid && ref.index >= width) add(MenuItem(stringResource(R.string.slot_up)) { onEvent(HomeEvent.Move(ref, -width)) })
+                if (grid && ref.index < count - width) add(MenuItem(stringResource(R.string.slot_down)) { onEvent(HomeEvent.Move(ref, width)) })
             },
         )
     }

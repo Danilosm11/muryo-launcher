@@ -13,6 +13,7 @@ Versão 0.2 (`release`), medida pelo cabo em 2026-12-25 com `am start -S -W`, `d
 - A busca passa de 50 ms principalmente ao apagar texto, quando a grade inteira volta.
 - A abertura vai até o primeiro quadro, que pode vir antes dos ícones.
 - Pela contagem antiga do Android (`Janky frames (legacy)`), a rolagem teve 0,66% de quadros atrasados.
+- Na versão 0.3, com arrastar e soltar: 231 a 268 ms para abrir (5 vezes) e 1 quadro atrasado em 2528 ao rolar.
 - São poucas repetições: servem para comparar versões, não como garantia.
 
 Os módulos de Macrobenchmark não são usados: o teste do Gradle desinstala o app no fim, o que apagaria

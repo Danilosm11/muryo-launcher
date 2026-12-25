@@ -40,17 +40,21 @@ import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.activeTheme
+import dev.muryo.launcher.settings.drop
 import dev.muryo.launcher.settings.move
 import dev.muryo.launcher.settings.placeFor
 import dev.muryo.launcher.settings.put
 import dev.muryo.launcher.settings.shownClockColor
+import dev.muryo.launcher.ui.DragLayer
 import dev.muryo.launcher.ui.DrawerEvent
 import dev.muryo.launcher.ui.DrawerHost
 import dev.muryo.launcher.ui.DrawerMode
 import dev.muryo.launcher.ui.DrawerScreen
 import dev.muryo.launcher.ui.DrawerState
+import dev.muryo.launcher.ui.HomeDrag
 import dev.muryo.launcher.ui.HomeEvent
 import dev.muryo.launcher.ui.HomeScreen
+import dev.muryo.launcher.ui.LocalHomeDrag
 import dev.muryo.launcher.ui.LocalHomePresses
 import dev.muryo.launcher.ui.LocalIconLoader
 import dev.muryo.launcher.ui.LocalIconVersion
@@ -69,6 +73,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val app get() = application as MuryoApp
     private val drawer = DrawerState()
+    private val drag = HomeDrag()
     private var visit by mutableIntStateOf(0)
     private var homePresses by mutableIntStateOf(0)
 
@@ -104,6 +109,7 @@ class MainActivity : ComponentActivity() {
         // Botão ou gesto de início com o launcher já aberto.
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             homePresses++
+            drag.cancel()
             drawer.hide()
         }
     }
@@ -116,6 +122,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        drag.cancel()
         drawer.hideNow()
     }
 
@@ -163,14 +170,22 @@ class MainActivity : ComponentActivity() {
             LocalIconLoader provides app.iconLoader,
             LocalIconVersion provides iconVersion,
             LocalHomePresses provides homePresses,
+            // No modo seguro, só o dock é o da pessoa: nada de mudar lugares.
+            LocalHomeDrag provides drag.takeUnless { safeMode },
             LocalWallpaperInk provides
                 clockInk(clockColor, wallpaperDarkText, settings.activeTheme.colors.accent),
         ) {
             MuryoTheme(settings, fonts.launcher, fonts.clock) {
                 val height = remember { intArrayOf(1) }
-                Box(Modifier.fillMaxSize().onSizeChanged { height[0] = it.height.coerceAtLeast(1) }) {
+                DragLayer(
+                    drag, settings.drawer.iconSizeDp,
+                    onStart = { from -> if (from == null) drawer.hide() },
+                    // Solto antes de a gaveta sair da frente, a pessoa nem viu onde caiu.
+                    onEvent = { if (drawer.progress < 0.5f) onHomeEvent(it) },
+                ) {
                     Box(
                         Modifier
+                            .onSizeChanged { height[0] = it.height.coerceAtLeast(1) }
                             // Coberta pela gaveta, não é desenhada nem lida pelo TalkBack.
                             .drawWithContent { if (drawer.progress < 1f) drawContent() }
                             .then(if (drawer.open) Modifier.clearAndSetSemantics {} else Modifier),
@@ -178,6 +193,7 @@ class MainActivity : ComponentActivity() {
                         HomeScreen(
                             settings, byKey,
                             onEvent = ::onHomeEvent,
+                            gridAvailable = !safeMode,
                             onDrag = { drawer.drag(-it / height[0]) },
                             onDragCancel = drawer::settle,
                         )
@@ -209,6 +225,10 @@ class MainActivity : ComponentActivity() {
             is HomeEvent.Launch -> open(event.key)
             is HomeEvent.PickFor -> drawer.show(DrawerMode.Pick(event.ref))
             is HomeEvent.Remove -> updateHome { it.put(event.ref, null) }
+            is HomeEvent.Drop -> {
+                val installed = app.apps.apps.value.orEmpty().mapTo(HashSet()) { it.key }
+                updateHome { it.drop(event.key, event.from, event.to, installed) }
+            }
             is HomeEvent.Move -> updateHome { it.move(event.ref, event.delta) }
         }
     }
@@ -221,16 +241,15 @@ class MainActivity : ComponentActivity() {
                 drawer.hide()
             }
             is DrawerEvent.AddTo -> {
-                val dock = event.slots == Slots.DOCK
                 when (val place = settings.home.placeFor(event.slots, event.key, installed)) {
                     AddPlace.Full -> Unit // A gaveta já pergunta qual app substituir.
                     AddPlace.Already -> {
-                        toast(if (dock) R.string.already_in_dock else R.string.already_in_row)
+                        toast(event.slots.message(R.string.already_in_dock, R.string.already_in_row, R.string.already_in_home))
                         updateHome { it.enabling(event.slots) }
                     }
                     is AddPlace.At -> {
                         updateHome { it.put(SlotRef(event.slots, place.index), event.key).enabling(event.slots) }
-                        toast(if (dock) R.string.added_to_dock else R.string.added_to_row)
+                        toast(event.slots.message(R.string.added_to_dock, R.string.added_to_row, R.string.added_to_home))
                     }
                 }
             }
@@ -243,6 +262,13 @@ class MainActivity : ComponentActivity() {
     private fun HomeSettings.enabling(slots: Slots) = when (slots) {
         Slots.DOCK -> copy(dockEnabled = true)
         Slots.ROW -> copy(rowEnabled = true)
+        Slots.GRID -> this
+    }
+
+    private fun Slots.message(dock: Int, row: Int, home: Int) = when (this) {
+        Slots.DOCK -> dock
+        Slots.ROW -> row
+        Slots.GRID -> home
     }
 
     private fun updateHome(change: (HomeSettings) -> HomeSettings) {

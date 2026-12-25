@@ -10,7 +10,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 ./gradlew :app:assembleRelease
-adb install -r app/build/outputs/apk/release/muryo-launcher-0.2-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-0.3-release.apk
 ```
 
 O número no nome do arquivo é a versão, definida no começo de `app/build.gradle.kts`.
@@ -24,7 +24,9 @@ O número no nome do arquivo é a versão, definida no começo de `app/build.gra
 ## Usar
 
 - Segure um espaço vazio da tela inicial para abrir as Configurações ou trocar o wallpaper.
-- Segure um app para movê-lo, trocá-lo ou removê-lo.
+- Segure um app e arraste para onde quiser: dock, fileira ou qualquer lugar livre da tela inicial.
+  Também funciona a partir da gaveta. Solte em "Remover" para tirar da tela.
+- Segure sem arrastar para abrir o menu com os botões de mover, trocar e remover.
 - Deslize para cima para abrir a gaveta; toque na busca para já digitar.
 - Se o launcher falhar duas vezes ao abrir, ele entra no modo seguro sem apagar as suas opções,
   e fica nele até você tocar em "Usar minhas opções".

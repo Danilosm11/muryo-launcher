@@ -3,14 +3,19 @@ package dev.muryo.launcher.ui.settings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -190,14 +196,22 @@ private fun ThemeRow(theme: MuryoTheme, selected: Boolean, onUpdate: SettingsUpd
         null -> Unit
         ThemeDialog.RENAME -> {
             var name by remember { mutableStateOf(theme.name) }
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                TextInput(name, stringResource(R.string.theme_name), Modifier.testTag("nome")) { name = it }
+            val save = {
+                dialog = null
+                onUpdate { it.renameTheme(theme.id, name) }
+            }
+            // O teclado encolhe a tela: rola até o botão de salvar aparecer também.
+            val whole = remember { BringIntoViewRequester() }
+            val keyboard = WindowInsets.ime.getBottom(LocalDensity.current)
+            LaunchedEffect(keyboard) { whole.bringIntoView() }
+            Column(Modifier.padding(horizontal = 20.dp).bringIntoViewRequester(whole)) {
+                TextInput(
+                    name, stringResource(R.string.theme_name), Modifier.testTag("nome"),
+                    onDone = { if (name.isNotBlank()) save() },
+                ) { name = it }
                 SaveRow(
                     enabled = name.isNotBlank(),
-                    onSave = {
-                        dialog = null
-                        onUpdate { it.renameTheme(theme.id, name) }
-                    },
+                    onSave = save,
                     onDismiss = { dialog = null },
                 )
             }

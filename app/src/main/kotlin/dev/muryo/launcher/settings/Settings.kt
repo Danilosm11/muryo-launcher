@@ -21,6 +21,11 @@ enum class LayoutPreset { A, B, C }
 
 const val ROW_SLOTS = 4
 
+/** Lugares livres entre o relógio e o dock. */
+const val GRID_COLUMNS = 4
+const val GRID_ROWS = 5
+const val GRID_SLOTS = GRID_COLUMNS * GRID_ROWS
+
 @Serializable
 data class HomeSettings(
     val search: SearchPlace = SearchPlace.BOTTOM,
@@ -33,11 +38,16 @@ data class HomeSettings(
     val rowLabels: Boolean = true,
     val clockEnabled: Boolean = true,
     val clockColor: ClockColor = ClockColor.AUTO,
+    val gridApps: List<AppKey?> = List(GRID_SLOTS) { null },
 )
 
-/** Sem relógio nem fileira, a opção some da tela e a cor volta a seguir o wallpaper. */
+/** Se há relógio ou nomes de apps direto sobre o wallpaper. */
+val HomeSettings.writesOnWallpaper: Boolean
+    get() = clockEnabled || rowEnabled || gridApps.any { it != null }
+
+/** Sem nada escrito no wallpaper, a opção some da tela e a cor volta a seguir o wallpaper. */
 val HomeSettings.shownClockColor: ClockColor
-    get() = if (clockEnabled || rowEnabled) clockColor else ClockColor.AUTO
+    get() = if (writesOnWallpaper) clockColor else ClockColor.AUTO
 
 @Serializable
 data class DrawerSettings(
@@ -128,6 +138,7 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
     home = home.copy(
         dockCount = home.dockCount.coerceIn(DOCK_RANGE),
         rowApps = List(ROW_SLOTS) { home.rowApps.getOrNull(it) },
+        gridApps = List(GRID_SLOTS) { home.gridApps.getOrNull(it) },
     ),
     drawer = drawer.copy(
         // A gaveta sempre tem busca: só a tela inicial pode escondê-la.

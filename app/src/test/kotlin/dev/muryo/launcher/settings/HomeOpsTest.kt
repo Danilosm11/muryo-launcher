@@ -63,4 +63,52 @@ class HomeOpsTest {
         assertEquals(AddPlace.Full, HomeSettings(dockApps = List(4) { b }).placeFor(Slots.DOCK, a, installed))
         assertEquals(AddPlace.Already, HomeSettings(dockApps = listOf(AppKey("a", "a.Antiga", 0))).placeFor(Slots.DOCK, a, installed))
     }
+
+    private fun app(name: String) = AppKey(name, "$name.Main", 0)
+    private val everyone = listOf("a", "b", "c", "d", "e", "f").map(::app).toSet()
+
+    @Test
+    fun soltarNumLugarVazioMove() {
+        val home = HomeSettings(dockApps = listOf(app("a"), app("b"), null, null))
+        val moved = home.drop(app("a"), SlotRef(Slots.DOCK, 0), SlotRef(Slots.GRID, 7), everyone)
+        assertEquals(listOf(null, app("b"), null, null), moved.visible(Slots.DOCK))
+        assertEquals(app("a"), moved.visible(Slots.GRID)[7])
+        assertEquals(home, home.drop(app("a"), SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 0), everyone))
+    }
+
+    @Test
+    fun soltarSobreOutroAppTrocaOsDois() {
+        val home = HomeSettings(dockApps = listOf(app("a"), app("b"), null, null))
+        val swapped = home.drop(app("a"), SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 1), everyone)
+        assertEquals(listOf(app("b"), app("a"), null, null), swapped.visible(Slots.DOCK))
+    }
+
+    @Test
+    fun soltarDaGavetaEmpurraQuemEstavaLa() {
+        val home = HomeSettings(dockApps = listOf(app("a"), app("b"), null, null))
+        assertEquals(
+            listOf(app("c"), app("b"), app("a"), null),
+            home.drop(app("c"), null, SlotRef(Slots.DOCK, 0), everyone).visible(Slots.DOCK),
+        )
+        // Sem lugar para empurrar, substitui.
+        val full = HomeSettings(dockApps = listOf("a", "b", "c", "d").map(::app))
+        assertEquals(
+            listOf("e", "b", "c", "d").map(::app),
+            full.drop(app("e"), null, SlotRef(Slots.DOCK, 0), everyone).visible(Slots.DOCK),
+        )
+        // Já estava no dock: só muda de lugar.
+        assertEquals(
+            listOf(app("b"), app("a"), null, null),
+            home.drop(app("b"), null, SlotRef(Slots.DOCK, 0), everyone).visible(Slots.DOCK),
+        )
+    }
+
+    @Test
+    fun appDesinstaladoNaoEEmpurrado() {
+        val home = HomeSettings(dockApps = listOf(app("sumiu"), null, null, null))
+        assertEquals(
+            listOf(app("a"), null, null, null),
+            home.drop(app("a"), null, SlotRef(Slots.DOCK, 0), everyone).visible(Slots.DOCK),
+        )
+    }
 }
