@@ -52,6 +52,7 @@ fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<I
         listOf(
             IconShape.AUTO to stringResource(R.string.shape_auto),
             IconShape.CIRCLE to stringResource(R.string.shape_circle),
+            IconShape.PEBBLE to stringResource(R.string.shape_pebble),
             IconShape.SQUIRCLE to stringResource(R.string.shape_squircle),
             IconShape.ROUNDED to stringResource(R.string.shape_rounded),
             IconShape.SQUARE to stringResource(R.string.shape_square),

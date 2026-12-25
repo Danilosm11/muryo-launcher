@@ -18,7 +18,7 @@ enum class ThemeOrigin { BUILT_IN, IMPORTED, EDITED }
 enum class ClockColor { AUTO, LIGHT, DARK, THEME }
 
 /** [AUTO] deixa cada ícone como o pack, o app ou o tema o faz; [NONE] tira o fundo que o Muryo põe. */
-enum class IconShape { AUTO, CIRCLE, SQUIRCLE, ROUNDED, SQUARE, DROP, HEXAGON, NONE }
+enum class IconShape { AUTO, CIRCLE, SQUIRCLE, ROUNDED, SQUARE, DROP, HEXAGON, NONE, PEBBLE }
 
 /** O que fica atrás das letras escritas sobre o wallpaper. */
 enum class TextShadow { AUTO, DARK, LIGHT, NONE }

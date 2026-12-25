@@ -222,4 +222,18 @@ class IconLoaderTest {
             assertEquals(0, Color.alpha(loader(packs, small).load(app, s.copy(shape = IconShape.NONE)).at(4, 48)))
         }
     }
+
+    @Test
+    fun pedrinhaEMaisCheiaEmbaixoADireita() = runBlocking {
+        val full = AdaptiveIconDrawable(ColorDrawable(Color.RED), ColorDrawable(Color.TRANSPARENT))
+        val icon = loader(original = full).load(app, style.copy(shape = IconShape.PEBBLE)).asAndroidBitmap()
+        // Quanto se anda na diagonal, de cada canto, até chegar ao ícone.
+        fun gap(right: Boolean, bottom: Boolean) = (0 until 48).first { d ->
+            Color.alpha(icon.getPixel(if (right) 95 - d else d, if (bottom) 95 - d else d)) > 128
+        }
+        val corners = listOf(gap(false, false), gap(true, false), gap(false, true))
+        assertTrue("$corners ${gap(true, true)}", corners.all { it > gap(true, true) })
+        // Enche o espaço do ícone de lado a lado.
+        assertTrue((0 until 96).any { Color.alpha(icon.getPixel(1, it)) > 0 } && (0 until 96).any { Color.alpha(icon.getPixel(94, it)) > 0 })
+    }
 }

@@ -178,6 +178,7 @@
     <string name="icon_shape_hint">Vale na tela inicial, no dock e na gaveta.</string>
     <string name="shape_auto">Original</string>
     <string name="shape_circle">Círculo</string>
+    <string name="shape_pebble">Pedrinha</string>
     <string name="shape_squircle">Quadrado suave</string>
     <string name="shape_rounded">Cantos redondos</string>
     <string name="shape_square">Quadrado</string>
