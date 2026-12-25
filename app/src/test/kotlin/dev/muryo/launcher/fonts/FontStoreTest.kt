@@ -72,6 +72,13 @@ class FontStoreTest {
     }
 
     @Test
+    fun fonteEstragadaUsaADoSistema() = runTest {
+        val font = store.import(ByteArrayInputStream(ttf), "a.ttf")!!
+        File(dir, font.id).writeBytes(ByteArray(8))
+        assertNull(FontStore(dir).family(font.id))
+    }
+
+    @Test
     fun apagarRemoveOArquivo() = runTest {
         val font = store.import(ByteArrayInputStream(ttf), "a.ttf")!!
         assertNotNull(store.family(font.id))

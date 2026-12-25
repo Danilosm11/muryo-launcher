@@ -13,9 +13,11 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import android.provider.MediaStore
+import android.util.Log
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
 
@@ -26,11 +28,22 @@ fun chooseDefault(resolved: String?, candidates: List<Candidate>): String? =
     resolved?.takeIf { it != "android" }
         ?: (candidates.firstOrNull { it.isSystem } ?: candidates.firstOrNull())?.packageName
 
+/** Um perfil de trabalho com problema não pode esconder os apps pessoais. Só a falha de [own] sai daqui. */
+fun <U> readProfiles(profiles: List<U>, own: U, read: (U) -> List<AppEntry>): List<AppEntry> = profiles.flatMap { user ->
+    try {
+        read(user)
+    } catch (e: RuntimeException) {
+        if (user == own) throw e
+        Log.w("Muryo", "Perfil não lido", e)
+        emptyList()
+    }
+}
+
 class SystemAppSource(private val context: Context) : AppSource {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val users = context.getSystemService(UserManager::class.java)
 
-    override fun installed(): List<AppEntry> = launcherApps.profiles.flatMap { user ->
+    override fun installed(): List<AppEntry> = readProfiles(launcherApps.profiles, Process.myUserHandle()) { user ->
         val serial = users.getSerialNumberForUser(user)
         launcherApps.getActivityList(null, user).map { info ->
             AppEntry(

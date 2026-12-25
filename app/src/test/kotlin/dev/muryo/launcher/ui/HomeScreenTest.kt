@@ -228,4 +228,23 @@ class HomeScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText("Remover").assertDoesNotExist()
     }
+
+    @Test
+    fun segurarOVazioFuncionaDepoisDoBotaoDeInicio() {
+        settings = MuryoSettings(home = base.copy(search = SearchPlace.HIDDEN, dockEnabled = false, clockEnabled = false))
+        var presses by mutableStateOf(0)
+        rule.setContent {
+            CompositionLocalProvider(LocalHomePresses provides presses) {
+                MuryoTheme(settings, null, null) { HomeScreen(settings, apps, onEvent = { events += it }) }
+            }
+        }
+        val screen = rule.onRoot()
+        screen.performTouchInput { longClick(center) }
+        rule.onNodeWithText("Configurações").assertIsDisplayed()
+        presses++
+        rule.waitForIdle()
+        rule.onNodeWithText("Configurações").assertDoesNotExist()
+        rule.onRoot().performTouchInput { longClick(center) }
+        rule.onNodeWithText("Configurações").assertIsDisplayed()
+    }
 }

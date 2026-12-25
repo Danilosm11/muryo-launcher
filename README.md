@@ -1,0 +1,29 @@
+# Muryo Launcher
+
+Launcher para Android 14 ou mais novo, feito para responder rápido no Galaxy A16 e ser mudado à vontade:
+organização da tela, temas `.ron` do COSMIC, cores e bordas, icon packs, fontes e o app que escolhe o wallpaper.
+Não usa internet.
+
+## Gerar e instalar
+
+Precisa do JDK 17 ou mais novo e do Android SDK.
+
+```bash
+./gradlew :app:assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+## Testar
+
+```bash
+./gradlew :app:testDebugUnitTest :app:lintRelease
+```
+
+## Usar
+
+- Segure um espaço vazio da tela inicial para abrir as Configurações ou trocar o wallpaper.
+- Segure um app para movê-lo, trocá-lo ou removê-lo.
+- Deslize para cima para abrir a gaveta; toque na busca para já digitar.
+- Se o launcher falhar duas vezes ao abrir, ele entra no modo seguro sem apagar as suas opções.
+
+O desenho está em `docs/superpowers/specs/`, e as medições em [docs/medicoes.md](docs/medicoes.md).

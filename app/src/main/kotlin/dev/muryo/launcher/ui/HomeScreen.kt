@@ -92,7 +92,8 @@ fun HomeScreen(
     onDragCancel: () -> Unit = {},
 ) {
     val home = settings.home
-    var menuAt by remember(LocalHomePresses.current) { mutableStateOf<Offset?>(null) }
+    val homePresses = LocalHomePresses.current
+    var menuAt by remember(homePresses) { mutableStateOf<Offset?>(null) }
     var dragged by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
     val swipePx = with(density) { SWIPE_DISTANCE.toPx() }
@@ -100,7 +101,8 @@ fun HomeScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures(onLongPress = { menuAt = it }) }
+            // Recomeça junto com o estado do menu; senão, gravaria no estado antigo.
+            .pointerInput(homePresses) { detectTapGestures(onLongPress = { menuAt = it }) }
             .semantics { onLongClick { menuAt = Offset.Zero; true } }
             .draggable(
                 state = rememberDraggableState { delta ->

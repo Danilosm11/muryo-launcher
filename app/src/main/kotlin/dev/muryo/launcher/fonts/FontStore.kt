@@ -46,9 +46,18 @@ class FontStore(private val dir: File) {
         return withContext(Dispatchers.IO) {
             val file = fileFor(id) ?: return@withContext null
             // Letras que a fonte não tiver vêm da fonte do sistema.
-            val family = android.graphics.fonts.FontFamily.Builder(Font.Builder(file).build()).build()
-            val typeface = Typeface.CustomFallbackBuilder(family).setSystemFallback("sans-serif").build()
-            FontFamily(typeface).also { loaded[id] = it }
+            try {
+                val family = android.graphics.fonts.FontFamily.Builder(Font.Builder(file).build()).build()
+                val typeface = Typeface.CustomFallbackBuilder(family).setSystemFallback("sans-serif").build()
+                FontFamily(typeface).also { loaded[id] = it }
+            } catch (e: IOException) {
+                // O arquivo estragou depois de importado: vale a fonte do sistema.
+                Log.w("Muryo", "Fonte não aberta", e)
+                null
+            } catch (e: IllegalArgumentException) {
+                Log.w("Muryo", "Fonte estragada", e)
+                null
+            }
         }
     }
 
