@@ -56,16 +56,19 @@ private enum class ColorSlot(
     SURFACE(R.string.color_surface, { it.surface }, { c, v -> c.copy(surface = v) }, true),
     SURFACE2(R.string.color_surface2, { it.surface2 }, { c, v -> c.copy(surface2 = v) }, true),
     TEXT(R.string.color_text, { it.text }, { c, v -> c.copy(text = v) }, true),
-    ACCENT(R.string.color_accent, { it.accent }, { c, v -> c.copy(accent = v) }),
+    ACCENT(R.string.color_accent, { it.accent }, { c, v -> c.copy(accent = v) }, true),
     BORDER(R.string.color_border, { it.border }, { c, v -> c.copy(border = v) }),
-    ALERT(R.string.color_alert, { it.alert }, { c, v -> c.copy(alert = v) }),
+    ALERT(R.string.color_alert, { it.alert }, { c, v -> c.copy(alert = v) }, true),
     ;
 
     fun hardToRead(colors: ThemeColors, candidate: Int): Boolean {
         if (!affectsText) return false
         val new = set(colors, candidate)
-        val behind = if (this == TEXT) listOf(new.background, new.surface) else listOf(candidate)
-        return behind.any { contrast(new.text, it) < MIN_CONTRAST }
+        return when (this) {
+            // Usadas para escrever: títulos, "Apagar", letras da lista.
+            TEXT, ACCENT, ALERT -> listOf(new.background, new.surface).any { contrast(candidate, it) < MIN_CONTRAST }
+            else -> contrast(new.text, candidate) < MIN_CONTRAST
+        }
     }
 }
 

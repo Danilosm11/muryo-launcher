@@ -165,4 +165,32 @@ class IconLoaderTest {
         slow.await()
         assertNull(loader.cached(app, style.copy(pack = "p")))
     }
+
+    @Test
+    fun camadaTodaLisaNaoViraMancha() = runBlocking {
+        val halves = object : ColorDrawable(Color.WHITE) {
+            override fun draw(canvas: android.graphics.Canvas) {
+                canvas.drawColor(Color.WHITE)
+                canvas.drawRect(0f, 0f, 48f, 96f, android.graphics.Paint().apply { color = Color.BLACK })
+            }
+        }
+        // A camada de uma cor só do app é um quadrado cheio: pintada, não sobraria desenho nenhum.
+        val icon = loader(original = AdaptiveIconDrawable(halves, null, ColorDrawable(Color.BLACK)))
+            .load(app, style.copy(tint = true))
+        assertTrue(icon.at(30, 48) != icon.at(72, 48))
+    }
+
+    @Test
+    fun pinturaNaoPassaDosCantos() = runBlocking {
+        // Só uma faixa embaixo, como a do Chrome Beta.
+        val band = object : ColorDrawable(Color.BLACK) {
+            override fun draw(canvas: android.graphics.Canvas) {
+                canvas.drawRect(-96f, 80f, 192f, 192f, android.graphics.Paint().apply { color = accent })
+            }
+        }
+        val icon = loader(original = AdaptiveIconDrawable(ColorDrawable(Color.WHITE), null, band))
+            .load(app, style.copy(tint = true, cornerDp = 48f))
+        assertEquals("canto", 0, Color.alpha(icon.at(2, 93)))
+        assertEquals("faixa", accent, icon.at(48, 90))
+    }
 }

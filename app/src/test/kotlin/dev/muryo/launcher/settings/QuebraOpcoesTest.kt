@@ -57,7 +57,7 @@ class QuebraOpcoesTest {
         text(), text(), ThemeColors(int(), int(), int(), int(), int(), int(), int()), Borders(float(), float()), of(ThemeOrigin.entries),
     )
     private fun Random.settings() = MuryoSettings(
-        HomeSettings(of(SearchPlace.entries), nextBoolean(), int(), if (nextBoolean()) keys() else null, nextBoolean(), keys(), nextBoolean(), of(ClockColor.entries)),
+        HomeSettings(of(SearchPlace.entries), nextBoolean(), int(), if (nextBoolean()) keys() else null, nextBoolean(), keys(), nextBoolean(), nextBoolean(), of(ClockColor.entries)),
         DrawerSettings(of(DrawerLayout.entries), of(SearchPlace.entries), int(), int(), nextBoolean()),
         List(nextInt(4)) { theme() }, text(), text(), nextBoolean(), List(nextInt(3)) { ImportedFont(text(), text()) },
         text(), text(), float(), text(), KnownWallpaper(int(), nextBoolean()), of(AnimationSpeed.entries),
@@ -174,7 +174,7 @@ class QuebraOpcoesTest {
                     2 -> {
                         val installed = shown.filterNotNull().filter { r.nextBoolean() }.toSet()
                         val free = h.firstFree(slots, installed)
-                        assertEquals(shown.indices.firstOrNull { shown[it] == null || shown[it] !in installed }, free)
+                        assertEquals(shown.indices.firstOrNull { i -> shown[i].let { it == null || installed.current(it) == null } }, free)
                     }
                     else -> {
                         // Encolher e crescer o dock devolve os mesmos apps.

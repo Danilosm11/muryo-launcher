@@ -42,4 +42,13 @@ class ContrastTest {
         val result = readableText(gray, listOf(black, gray))
         assertEquals(white, result)
     }
+
+    @Test
+    fun textoSuaveNuncaFicaIlegivel() {
+        val white = 0xFFFFFFFF.toInt()
+        val strong = 0xFF202020.toInt()
+        val limit = 0xFF757575.toInt()
+        assertTrue(contrast(softText(strong, white), white) in MIN_CONTRAST..contrast(strong, white) - 0.1)
+        assertEquals("já no limite, não clareia", limit, softText(limit, white))
+    }
 }

@@ -21,16 +21,19 @@ class QuebraInicioTest {
             context.getSharedPreferences("inicio", Context.MODE_PRIVATE).edit().clear().commit()
             var healthy = true
             var failures = 0
+            var safe = false
             repeat(20) {
                 SystemClock.setCurrentTimeMillis(r.nextLong(1, 4_000_000_000_000))
                 val crashed = r.nextInt(3) > 0
                 val start = SafeStart(context) { crashed }
                 failures = if (!healthy && crashed) failures + 1 else 0
                 healthy = false
-                assertEquals(failures >= 2, start.safeMode.value)
+                // Uma vez ligado, só a pessoa desliga.
+                safe = safe || failures >= 2
+                assertEquals(safe, start.safeMode.value)
                 when (r.nextInt(4)) {
                     0 -> { start.markHealthy(); healthy = true; failures = 0 }
-                    1 -> { start.leave(); failures = 0; assertFalse(start.safeMode.value) }
+                    1 -> { start.leave(); failures = 0; safe = false; assertFalse(start.safeMode.value) }
                 }
             }
         }

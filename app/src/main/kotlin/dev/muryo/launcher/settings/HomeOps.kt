@@ -31,6 +31,22 @@ fun HomeSettings.move(ref: SlotRef, delta: Int): HomeSettings {
     return put(ref, shown[target]).put(ref.copy(index = target), shown[ref.index])
 }
 
+/** O app guardado como [key], mesmo que uma atualização tenha trocado a activity de entrada; `null` se não está instalado. */
+fun Set<AppKey>.current(key: AppKey): AppKey? =
+    if (key in this) key else filter { it.packageName == key.packageName && it.userSerial == key.userSerial }.singleOrNull()
+
 /** Primeira posição vazia ou ocupada por um app que não está instalado. */
 fun HomeSettings.firstFree(slots: Slots, installed: Set<AppKey>): Int? =
-    visible(slots).indexOfFirst { it == null || it !in installed }.takeIf { it >= 0 }
+    visible(slots).indexOfFirst { it == null || installed.current(it) == null }.takeIf { it >= 0 }
+
+sealed interface AddPlace {
+    data class At(val index: Int) : AddPlace
+    data object Already : AddPlace
+    data object Full : AddPlace
+}
+
+/** Onde [key] entraria. */
+fun HomeSettings.placeFor(slots: Slots, key: AppKey, installed: Set<AppKey>): AddPlace {
+    if (visible(slots).any { it != null && installed.current(it) == key }) return AddPlace.Already
+    return firstFree(slots, installed)?.let(AddPlace::At) ?: AddPlace.Full
+}

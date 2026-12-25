@@ -95,6 +95,14 @@ class QuebraTelaEstreitaTest {
     private val home = HomeSettings(dockApps = entries.map { it.key }, rowApps = entries.take(4).map { it.key }, rowEnabled = true, dockCount = 6)
 
     @Test
+    @Config(qualifiers = "w436dp-h970dp-440dpi")
+    fun telaInicialNoEdge60Neo() = telaInicial()
+
+    @Test
+    @Config(qualifiers = "w436dp-h970dp-440dpi")
+    fun configuracoesNoEdge60Neo() = configuracoes()
+
+    @Test
     fun telaInicial() {
         start()
         val found = mutableListOf<String>()
@@ -126,7 +134,8 @@ class QuebraTelaEstreitaTest {
                 problems(vertical = false).forEach { found += "$name sistema=$system muryo=$scale $it" }
             }
             screen = { MuryoTheme(s, null, null) { ThemeSection(s, {}, null, {}, {}) } }
-            problems(vertical = false).forEach { found += "tema sistema=$system muryo=$scale $it" }
+            // Um nome importado pode ter uma palavra maior que a linha: quebrar é o certo.
+            problems(vertical = false).filterNot { "palavra partida: '${theme.name}'" in it }.forEach { found += "tema sistema=$system muryo=$scale $it" }
             screen = { MuryoTheme(s, null, null) { ColorEditor("Texto", 0, { true }, {}, {}, {}) } }
             problems(vertical = false).forEach { found += "cor sistema=$system muryo=$scale $it" }
         }
@@ -136,14 +145,22 @@ class QuebraTelaEstreitaTest {
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    fun relogioNaLarguraDoA16() {
+    fun relogioNaLarguraDoA16() = clock()
+
+    /** Edge 60 Neo: 1200×2670. */
+    @Test
+    @Config(qualifiers = "w436dp-h970dp-440dpi")
+    fun relogioNaLarguraDoEdge60Neo() = clock()
+
+    private fun clock() {
         start()
         val found = mutableListOf<String>()
         for (system in listOf(1f, 1.3f, 1.5f, 1.7f, 2f)) for (scale in listOf(1f, 1.2f, 1.4f)) {
             systemScale = system
             val s = MuryoSettings(home = home, textScale = scale)
             screen = { MuryoTheme(s, null, null) { HomeScreen(s, entries.associateBy { it.key }, {}) } }
-            problems(vertical = true).filter { ":" in it }.forEach { found += "sistema=$system muryo=$scale $it" }
+            // Nomes de app compridos demais terminam em reticências de propósito.
+            problems(vertical = true).filter { p -> entries.none { "'${it.label}'" in p } }.forEach { found += "sistema=$system muryo=$scale $it" }
         }
         found.forEach { println("QUEBRA A16 $it") }
         assertEquals(emptyList<String>(), found)

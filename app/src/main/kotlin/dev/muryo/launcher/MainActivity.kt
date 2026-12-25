@@ -2,6 +2,7 @@ package dev.muryo.launcher
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -31,6 +32,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.safety.HEALTHY_AFTER_MS
 import dev.muryo.launcher.search.SearchIndex
+import dev.muryo.launcher.settings.AddPlace
 import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.MuryoSettings
@@ -38,9 +40,10 @@ import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.activeTheme
-import dev.muryo.launcher.settings.firstFree
 import dev.muryo.launcher.settings.move
+import dev.muryo.launcher.settings.placeFor
 import dev.muryo.launcher.settings.put
+import dev.muryo.launcher.settings.shownClockColor
 import dev.muryo.launcher.ui.DrawerEvent
 import dev.muryo.launcher.ui.DrawerHost
 import dev.muryo.launcher.ui.DrawerMode
@@ -80,9 +83,17 @@ class MainActivity : ComponentActivity() {
                 .collect { empty -> if (empty) fillDock() }
         }
         lifecycleScope.launch {
+            // Conta só o tempo na tela, somando as visitas curtas.
+            var left = HEALTHY_AFTER_MS
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                delay(HEALTHY_AFTER_MS)
-                app.safeStart.markHealthy()
+                if (left <= 0) return@repeatOnLifecycle
+                val since = SystemClock.elapsedRealtime()
+                try {
+                    delay(left)
+                    app.safeStart.markHealthy()
+                } finally {
+                    left -= SystemClock.elapsedRealtime() - since
+                }
             }
         }
         setContent { Root() }
@@ -132,10 +143,11 @@ class MainActivity : ComponentActivity() {
 
         // Confere o pack ao abrir e sempre que algum app muda.
         LaunchedEffect(settings.iconPack, iconVersion) {
-            if (settings.iconPack != null && app.dropMissingPack()) toast(R.string.pack_removed)
+            settings.iconPack?.let { if (app.packRemoved(it)) toast(R.string.pack_removed) }
         }
         val wallpaperDarkText by wallpaperPrefersDarkText(this, settings.knownWallpaper, visit)
-        val darkText = when (settings.home.clockColor) {
+        val clockColor = settings.home.shownClockColor
+        val darkText = when (clockColor) {
             ClockColor.DARK -> true
             ClockColor.LIGHT -> false
             else -> wallpaperDarkText
@@ -152,7 +164,7 @@ class MainActivity : ComponentActivity() {
             LocalIconVersion provides iconVersion,
             LocalHomePresses provides homePresses,
             LocalWallpaperInk provides
-                clockInk(settings.home.clockColor, wallpaperDarkText, settings.activeTheme.colors.accent),
+                clockInk(clockColor, wallpaperDarkText, settings.activeTheme.colors.accent),
         ) {
             MuryoTheme(settings, fonts.launcher, fonts.clock) {
                 val height = remember { intArrayOf(1) }
@@ -178,7 +190,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     DrawerHost(drawer) {
-                        DrawerScreen(drawer, settings, index, byKey, lastOpened) { onDrawerEvent(it, saved, byKey.keys) }
+                        // No modo seguro a fileira não aparece, então nada pode ir para ela.
+                        DrawerScreen(drawer, settings, index, byKey, lastOpened, rowAvailable = !safeMode) {
+                            onDrawerEvent(it, settings, byKey.keys)
+                        }
                     }
                 }
             }
@@ -206,8 +221,18 @@ class MainActivity : ComponentActivity() {
                 drawer.hide()
             }
             is DrawerEvent.AddTo -> {
-                val position = settings.home.firstFree(event.slots, installed) ?: return
-                updateHome { it.put(SlotRef(event.slots, position), event.key).enabling(event.slots) }
+                val dock = event.slots == Slots.DOCK
+                when (val place = settings.home.placeFor(event.slots, event.key, installed)) {
+                    AddPlace.Full -> Unit // A gaveta já pergunta qual app substituir.
+                    AddPlace.Already -> {
+                        toast(if (dock) R.string.already_in_dock else R.string.already_in_row)
+                        updateHome { it.enabling(event.slots) }
+                    }
+                    is AddPlace.At -> {
+                        updateHome { it.put(SlotRef(event.slots, place.index), event.key).enabling(event.slots) }
+                        toast(if (dock) R.string.added_to_dock else R.string.added_to_row)
+                    }
+                }
             }
             is DrawerEvent.Info -> app.apps.showInfo(event.key)
             is DrawerEvent.Uninstall -> app.apps.uninstall(event.key)

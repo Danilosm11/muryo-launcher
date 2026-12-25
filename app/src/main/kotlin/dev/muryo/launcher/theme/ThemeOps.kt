@@ -5,12 +5,13 @@ import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.MuryoTheme
 import dev.muryo.launcher.settings.ThemeOrigin
 import dev.muryo.launcher.settings.activeTheme
+import dev.muryo.launcher.settings.uniqueName
 import java.util.UUID
 
 private fun newId() = UUID.randomUUID().toString()
 
 fun MuryoSettings.addTheme(t: MuryoTheme, activate: Boolean): MuryoSettings =
-    copy(themes = themes + t, themeId = if (activate) t.id else themeId)
+    copy(themes = themes + t.copy(name = uniqueName(t.name, (themes + BuiltInTheme).map { it.name })), themeId = if (activate) t.id else themeId)
 
 fun MuryoSettings.applyTheme(id: String): MuryoSettings =
     if (id == BuiltInTheme.id || themes.any { it.id == id }) copy(themeId = id) else this

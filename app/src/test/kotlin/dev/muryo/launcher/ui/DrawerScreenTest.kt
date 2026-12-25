@@ -1,5 +1,9 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.onNodeWithContentDescription
 import org.junit.Assert.assertFalse
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToIndex
@@ -253,5 +257,59 @@ class DrawerScreenTest {
         type("a")
         rule.waitForIdle()
         assertTrue(shown("App 01"))
+    }
+
+    @Test
+    fun appJaNoDockCheioNaoPedeTroca() {
+        settings = MuryoSettings(home = HomeSettings(dockApps = entries.take(4).map { it.key }))
+        show()
+        rule.onNodeWithText("Calculadora").performTouchInput { longClick() }
+        rule.onNodeWithText("Adicionar ao dock").performClick()
+        rule.onNodeWithText("Qual app substituir?").assertDoesNotExist()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.AddTo(Slots.DOCK, entry("Calculadora").key)), events)
+    }
+
+    @Test
+    fun appDeOutroPerfilTemNomeProprioNoTalkBack() {
+        entries = entries + AppEntry(AppKey("Mapas", "Mapas.Main", 10), "Mapas", spoken = "Mapas do trabalho")
+        for (layout in DrawerLayout.entries) {
+            settings = MuryoSettings(drawer = DrawerSettings(layout = layout))
+            if (layout == DrawerLayout.entries.first()) show()
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription("Mapas do trabalho").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun modoSeguroNaoOfereceAFileiraEscondida() {
+        state.show()
+        rule.setContent {
+            MuryoTheme(settings, null, null) {
+                DrawerScreen(
+                    state, settings, SearchIndex(entries), entries.associateBy { it.key }, emptyMap(),
+                    rowAvailable = false, onEvent = { events += it },
+                )
+            }
+        }
+        rule.onNodeWithText("Mapas").performTouchInput { longClick() }
+        rule.onNodeWithText("Adicionar ao dock").assertIsDisplayed()
+        rule.onNodeWithText("Adicionar à fileira").assertDoesNotExist()
+    }
+
+    @Test
+    fun iconeGrandeEncolheParaCaberNaColuna() {
+        assertEquals(48, fittingIcon(size = 48, width = 384, columns = 4))
+        assertEquals(50, fittingIcon(size = 72, width = 384, columns = 6))
+        assertEquals(72, fittingIcon(size = 72, width = 436, columns = 4))
+    }
+
+    @Test
+    fun gavetaFechadaNaoPrendeOTeclado() {
+        show()
+        rule.onNode(hasSetTextAction()).requestFocus().assertIsFocused()
+        rule.runOnIdle { state.hide() }
+        rule.waitForIdle()
+        // Uma tecla física faz o Android procurar onde pôr o foco.
+        rule.onNode(hasSetTextAction()).requestFocus().assertIsNotFocused()
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O backup na nuvem aceita até 25 MB por app: fontes grandes impediriam o de tudo o mais. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="fonts/" />
+    </cloud-backup>
+</data-extraction-rules>

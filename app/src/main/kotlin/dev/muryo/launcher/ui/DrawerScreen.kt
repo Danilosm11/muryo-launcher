@@ -40,10 +40,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -55,10 +59,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +80,7 @@ import dev.muryo.launcher.R
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.search.SearchIndex
 import dev.muryo.launcher.search.sectionLetter
+import dev.muryo.launcher.settings.AddPlace
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.DrawerLayout
 import dev.muryo.launcher.settings.DrawerSettings
@@ -80,9 +88,12 @@ import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
-import dev.muryo.launcher.settings.firstFree
+import dev.muryo.launcher.settings.current
+import dev.muryo.launcher.settings.placeFor
 import dev.muryo.launcher.settings.visible
+import dev.muryo.launcher.theme.softText
 import dev.muryo.launcher.ui.settings.ThemedDialog
+import kotlinx.coroutines.launch
 
 sealed interface DrawerEvent {
     data class Launch(val key: AppKey) : DrawerEvent
@@ -94,6 +105,13 @@ sealed interface DrawerEvent {
 
 private const val DRAWER_MILLIS = 250
 private const val CLOSE_VELOCITY = 700f
+private const val KEEP_OPEN = 0.8f
+
+/** Se a lista sumiu durante o arraste, o fim do gesto não chega por ela: quem solta a gaveta é este aviso. */
+private suspend fun DrawerState.releaseIfForgotten(touching: () -> Boolean) {
+    repeat(2) { withFrameNanos {} }
+    if (dragging && !touching()) if (progress < KEEP_OPEN) hide() else settle()
+}
 
 /** Move a gaveta entre fechada e aberta. Ela fica montada fora da tela para abrir sem espera. */
 @Composable
@@ -123,6 +141,7 @@ fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
     BackHandler(enabled = state.open) { state.hide() }
 
     val touching = remember { booleanArrayOf(false) }
+    val scope = rememberCoroutineScope()
     val closing = remember(state) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -141,7 +160,7 @@ fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (!state.dragging) return Velocity.Zero
-                if (available.y > CLOSE_VELOCITY || state.progress < 0.8f) state.hide() else state.settle()
+                if (available.y > CLOSE_VELOCITY || state.progress < KEEP_OPEN) state.hide() else state.settle()
                 return available
             }
         }
@@ -151,17 +170,29 @@ fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
         Modifier
             .fillMaxSize()
             .onSizeChanged { height = it.height.coerceAtLeast(1) }
+            // Telas que variam a taxa de atualização usam a mais alta enquanto a gaveta se move ou rola.
+            .preferredFrameRate(FrameRateCategory.High)
             .graphicsLayer { translationY = (1 - state.progress) * size.height }
             .nestedScroll(closing)
             // Além de saber se há um dedo na tela, impede que toques no vazio cheguem à tela inicial.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
-                    while (true) touching[0] = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                    while (true) {
+                        val was = touching[0]
+                        touching[0] = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+                        if (was && !touching[0]) scope.launch { state.releaseIfForgotten { touching[0] } }
+                    }
                 }
             }
             .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier),
     ) { content() }
 }
+
+private const val SIDE = 16
+private const val ICON_GAP = 14
+
+/** Com muitas colunas e ícones grandes, o ícone encolhe para não encostar no vizinho. Tudo em dp. */
+internal fun fittingIcon(size: Int, width: Int, columns: Int): Int = size.coerceAtMost(width / columns - ICON_GAP)
 
 /** Trecho medido: da letra digitada até o quadro com o resultado. */
 private const val KEY_TO_FRAME = "search.keyToFrame"
@@ -173,9 +204,14 @@ fun DrawerScreen(
     index: SearchIndex,
     apps: Map<AppKey, AppEntry>,
     lastOpened: Map<AppKey, Long>,
+    rowAvailable: Boolean = true,
     onEvent: (DrawerEvent) -> Unit,
 ) {
-    val drawer = settings.drawer
+    val room = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }.value.toInt() - 2 * SIDE
+    val drawer = remember(settings.drawer, room) {
+        val chosen = settings.drawer
+        if (chosen.layout == DrawerLayout.LIST) chosen else chosen.copy(iconSizeDp = fittingIcon(chosen.iconSizeDp, room, chosen.columns))
+    }
     val results = remember(state.query, index, lastOpened) {
         Trace.beginSection("search.filter")
         try {
@@ -197,10 +233,10 @@ fun DrawerScreen(
     PreloadIcons(index.apps, drawer.iconSizeDp)
     var replacing by remember(LocalHomePresses.current) { mutableStateOf<Pair<Slots, AppKey>?>(null) }
     val addTo: (Slots, AppKey) -> Unit = { slots, key ->
-        if (settings.home.firstFree(slots, apps.keys) != null) {
-            onEvent(DrawerEvent.AddTo(slots, key))
-        } else {
+        if (settings.home.placeFor(slots, key, apps.keys) == AddPlace.Full) {
             replacing = slots to key
+        } else {
+            onEvent(DrawerEvent.AddTo(slots, key))
         }
     }
 
@@ -210,7 +246,7 @@ fun DrawerScreen(
             .background(Color(LocalColors.current.background))
             .windowInsetsPadding(WindowInsets.systemBars)
             .imePadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = SIDE.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (mode is DrawerMode.Pick) {
@@ -229,7 +265,7 @@ fun DrawerScreen(
                 )
             } else {
                 Results(results, state.query, drawer) { key, content ->
-                    AppCell(key, browse = mode is DrawerMode.Browse, choose, addTo, onEvent, content)
+                    AppCell(key, browse = mode is DrawerMode.Browse, rowAvailable, choose, addTo, onEvent, content)
                 }
             }
         }
@@ -238,7 +274,7 @@ fun DrawerScreen(
 
     replacing?.let { (slots, key) ->
         ReplaceDialog(
-            current = settings.home.visible(slots).map { it?.let(apps::get) },
+            current = settings.home.visible(slots).map { it?.let(apps.keys::current)?.let(apps::get) },
             onDismiss = { replacing = null },
             onChoose = { position ->
                 replacing = null
@@ -313,6 +349,7 @@ private fun Results(
 private fun AppCell(
     key: AppKey,
     browse: Boolean,
+    rowAvailable: Boolean,
     choose: (AppKey) -> Unit,
     addTo: (Slots, AppKey) -> Unit,
     onEvent: (DrawerEvent) -> Unit,
@@ -331,21 +368,25 @@ private fun AppCell(
             ItemMenu(
                 open = true,
                 onDismiss = { menu = false },
-                items = listOf(
-                    MenuItem(stringResource(R.string.add_to_dock)) { addTo(Slots.DOCK, key) },
-                    MenuItem(stringResource(R.string.add_to_row)) { addTo(Slots.ROW, key) },
-                    MenuItem(stringResource(R.string.app_info)) { onEvent(DrawerEvent.Info(key)) },
-                    MenuItem(stringResource(R.string.uninstall), alert = true) { onEvent(DrawerEvent.Uninstall(key)) },
-                ),
+                items = buildList {
+                    add(MenuItem(stringResource(R.string.add_to_dock)) { addTo(Slots.DOCK, key) })
+                    if (rowAvailable) add(MenuItem(stringResource(R.string.add_to_row)) { addTo(Slots.ROW, key) })
+                    add(MenuItem(stringResource(R.string.app_info)) { onEvent(DrawerEvent.Info(key)) })
+                    add(MenuItem(stringResource(R.string.uninstall), alert = true) { onEvent(DrawerEvent.Uninstall(key)) })
+                },
             )
         }
     }
 }
 
+/** O nome escrito já basta, a não ser que falte ou que não diga de que perfil é o app. */
+private fun Modifier.spoken(app: AppEntry, labelShown: Boolean) =
+    if (labelShown && app.spoken == app.label) this else semantics { contentDescription = app.spoken }
+
 @Composable
 private fun GridItem(app: AppEntry, drawer: DrawerSettings) {
     Column(
-        Modifier.fillMaxWidth().then(if (drawer.showLabels) Modifier else Modifier.semantics { contentDescription = app.label }),
+        Modifier.fillMaxWidth().spoken(app, labelShown = drawer.showLabels),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AppIcon(app.key, drawer.iconSizeDp)
@@ -361,7 +402,7 @@ private fun GridItem(app: AppEntry, drawer: DrawerSettings) {
 
 @Composable
 private fun ListItem(app: AppEntry, drawer: DrawerSettings) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().spoken(app, labelShown = true).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(app.key, drawer.iconSizeDp)
         Text(
             app.label, Modifier.padding(start = 16.dp),
@@ -390,7 +431,8 @@ private fun SearchField(state: DrawerState, onGo: () -> Unit) {
             if (it != state.query) Trace.beginAsyncSection(KEY_TO_FRAME, it.hashCode())
             state.query = it
         },
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        // Fechada, a gaveta continua montada: sem isto, uma tecla física levaria o foco e o teclado para ela.
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).focusProperties { canFocus = state.open },
         singleLine = true,
         textStyle = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge).copy(color = Color(colors.text)),
         cursorBrush = SolidColor(Color(colors.accent)),
@@ -403,7 +445,7 @@ private fun SearchField(state: DrawerState, onGo: () -> Unit) {
                 if (state.query.isEmpty()) {
                     Text(
                         stringResource(R.string.search_apps),
-                        color = Color(colors.text).copy(alpha = 0.7f), style = MaterialTheme.typography.bodyLarge,
+                        color = Color(softText(colors.text, colors.surface)), style = MaterialTheme.typography.bodyLarge,
                     )
                 }
                 field()

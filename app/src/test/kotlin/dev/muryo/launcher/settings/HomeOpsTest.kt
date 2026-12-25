@@ -39,4 +39,28 @@ class HomeOpsTest {
         assertEquals(2, home.firstFree(Slots.DOCK, keys.toSet() - keys[2]))
         assertEquals(0, home.firstFree(Slots.ROW, keys.toSet()))
     }
+
+    @Test
+    fun appQueTrocaDeActivityContinuaNoLugar() {
+        val old = AppKey("a", "a.Antiga", 0)
+        val new = AppKey("a", "a.Nova", 0)
+        assertEquals(new, setOf(new, AppKey("a", "a.Nova", 10)).current(old))
+        assertEquals(old, setOf(old, new).current(old))
+        assertNull("duas entradas: não dá para saber qual", setOf(new, AppKey("a", "a.Outra", 0)).current(old))
+        assertNull(setOf(AppKey("b", "b.Main", 0)).current(old))
+        val home = HomeSettings(dockApps = List(4) { old })
+        assertNull("o lugar está ocupado", home.firstFree(Slots.DOCK, setOf(new)))
+    }
+
+    @Test
+    fun adicionarAvisaEmVezDeRepetir() {
+        val a = AppKey("a", "a.Main", 0)
+        val b = AppKey("b", "b.Main", 0)
+        val installed = setOf(a, b)
+        val home = HomeSettings(dockApps = listOf(a, null, null, null))
+        assertEquals(AddPlace.Already, home.placeFor(Slots.DOCK, a, installed))
+        assertEquals(AddPlace.At(1), home.placeFor(Slots.DOCK, b, installed))
+        assertEquals(AddPlace.Full, HomeSettings(dockApps = List(4) { b }).placeFor(Slots.DOCK, a, installed))
+        assertEquals(AddPlace.Already, HomeSettings(dockApps = listOf(AppKey("a", "a.Antiga", 0))).placeFor(Slots.DOCK, a, installed))
+    }
 }

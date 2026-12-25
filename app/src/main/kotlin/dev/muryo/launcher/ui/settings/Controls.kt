@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.theme.readableText
+import dev.muryo.launcher.theme.softText
 import dev.muryo.launcher.ui.LocalBorders
 import dev.muryo.launcher.ui.LocalColors
 import dev.muryo.launcher.ui.keepTextScale
@@ -73,7 +74,7 @@ private fun Label(title: String, hint: String?, modifier: Modifier = Modifier, c
     Column(modifier) {
         Text(title, color = color, style = MaterialTheme.typography.bodyLarge)
         if (hint != null) {
-            Text(hint, color = Color(LocalColors.current.text).copy(alpha = 0.75f), style = MaterialTheme.typography.bodyMedium)
+            Text(hint, color = LocalColors.current.let { Color(softText(it.text, it.background)) }, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

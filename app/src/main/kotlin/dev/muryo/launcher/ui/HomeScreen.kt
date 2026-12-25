@@ -27,11 +27,13 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -45,13 +47,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.R
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
@@ -59,6 +68,7 @@ import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.current
 import dev.muryo.launcher.settings.visible
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -95,25 +105,37 @@ fun HomeScreen(
     val homePresses = LocalHomePresses.current
     var menuAt by remember(homePresses) { mutableStateOf<Offset?>(null) }
     var dragged by remember { mutableFloatStateOf(0f) }
+    var pressesAtStart by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val swipePx = with(density) { SWIPE_DISTANCE.toPx() }
+    val screenName = stringResource(R.string.section_home)
+    val openDrawer = stringResource(R.string.open_drawer)
 
     Box(
         Modifier
             .fillMaxSize()
             // Recomeça junto com o estado do menu; senão, gravaria no estado antigo.
             .pointerInput(homePresses) { detectTapGestures(onLongPress = { menuAt = it }) }
-            .semantics { onLongClick { menuAt = Offset.Zero; true } }
+            .semantics {
+                contentDescription = screenName
+                onLongClick { menuAt = Offset.Zero; true }
+                // O gesto de puxar não existe para quem usa o TalkBack.
+                customActions = listOf(CustomAccessibilityAction(openDrawer) { onEvent(HomeEvent.OpenDrawer); true })
+            }
             .draggable(
                 state = rememberDraggableState { delta ->
                     dragged += delta
                     onDrag(delta)
                 },
                 orientation = Orientation.Vertical,
-                onDragStarted = { dragged = 0f },
+                onDragStarted = {
+                    dragged = 0f
+                    pressesAtStart = homePresses
+                },
                 onDragStopped = { velocity ->
                     val opens = velocity < -SWIPE_VELOCITY || (dragged < -swipePx && velocity < SWIPE_VELOCITY)
-                    if (opens) onEvent(HomeEvent.OpenDrawer) else onDragCancel()
+                    // O botão de início no meio do arraste desiste dele.
+                    if (opens && pressesAtStart == homePresses) onEvent(HomeEvent.OpenDrawer) else onDragCancel()
                 },
             ),
     ) {
@@ -175,8 +197,8 @@ private fun SlotRow(
         Row(modifier.fillMaxWidth()) {
             keys.forEachIndexed { index, key ->
                 Slot(
-                    SlotRef(slots, index), keys.size, key?.let(apps::get), iconSize,
-                    showLabel = slots == Slots.ROW && settings.drawer.showLabels,
+                    SlotRef(slots, index), keys.size, key?.let(apps.keys::current)?.let(apps::get), iconSize,
+                    showLabel = slots == Slots.ROW && settings.home.rowLabels,
                     onEvent, Modifier.weight(1f),
                 )
             }
@@ -195,7 +217,7 @@ private fun Slot(
     modifier: Modifier,
 ) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
-    val description = app?.label ?: stringResource(R.string.add_app)
+    val description = app?.spoken ?: stringResource(R.string.add_app)
     Column(
         modifier
             .semantics(mergeDescendants = true) { contentDescription = description }
@@ -209,7 +231,13 @@ private fun Slot(
             AppIcon(app.key, iconSize)
         } else {
             Box(Modifier.size(iconSize.dp), Alignment.Center) {
-                Text("+", color = Color(LocalColors.current.accent), fontSize = 24.sp)
+                // O dock tem o fundo do tema; a fileira fica direto sobre o wallpaper.
+                val ink = LocalWallpaperInk.current
+                if (ref.slots == Slots.DOCK) {
+                    Text("+", color = Color(LocalColors.current.accent), fontSize = 24.sp)
+                } else {
+                    Text("+", color = ink.color, fontSize = 24.sp, style = LocalTextStyle.current.copy(shadow = ink.shadow))
+                }
             }
         }
         if (showLabel) {
@@ -238,7 +266,8 @@ private val dateFormat = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Locale.f
 @Composable
 private fun Clock() {
     val context = LocalContext.current
-    val now by produceState(LocalDateTime.now()) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(LocalDateTime.now(), lifecycle) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) { value = LocalDateTime.now() }
         }
@@ -246,26 +275,44 @@ private fun Clock() {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
         }
-        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        value = LocalDateTime.now()
-        try {
-            awaitCancellation()
-        } finally {
-            context.unregisterReceiver(receiver)
+        // Fora da tela, acordar a cada minuto só gastaria bateria.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            value = LocalDateTime.now()
+            try {
+                awaitCancellation()
+            } finally {
+                context.unregisterReceiver(receiver)
+            }
         }
     }
     val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
-    Column(Modifier.testTag("relogio").padding(horizontal = 4.dp)) {
-        Text(
-            now.format(DateTimeFormatter.ofPattern(pattern)),
-            color = LocalWallpaperInk.current.color, fontSize = 60.sp, lineHeight = 66.sp, fontWeight = FontWeight.Light,
-            fontFamily = LocalClockFont.current, maxLines = 1,
-            style = MaterialTheme.typography.displayLarge.copy(shadow = LocalWallpaperInk.current.shadow),
-        )
-        Text(
-            now.format(dateFormat),
-            color = LocalWallpaperInk.current.color, fontFamily = LocalClockFont.current, maxLines = 1,
-            style = MaterialTheme.typography.titleMedium.copy(shadow = LocalWallpaperInk.current.shadow),
-        )
+    val ink = LocalWallpaperInk.current
+    val font = LocalClockFont.current
+    BoxWithConstraints(Modifier.testTag("relogio").padding(horizontal = 4.dp)) {
+        val room = constraints.maxWidth
+        Column {
+            FittedLine(
+                now.format(DateTimeFormatter.ofPattern(pattern)), room,
+                MaterialTheme.typography.displayLarge.copy(
+                    color = ink.color, shadow = ink.shadow, fontFamily = font,
+                    fontSize = 60.sp, lineHeight = 66.sp, fontWeight = FontWeight.Light,
+                ),
+            )
+            FittedLine(
+                now.format(dateFormat), room,
+                MaterialTheme.typography.titleMedium.copy(color = ink.color, shadow = ink.shadow, fontFamily = font),
+            )
+        }
     }
+}
+
+/** Uma linha que encolhe quando a letra grande do sistema e a do launcher juntas não cabem na largura. */
+@Composable
+private fun FittedLine(text: String, maxWidth: Int, style: TextStyle) {
+    val measurer = rememberTextMeasurer()
+    val width = remember(text, style, measurer) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width }
+    // Um pouco menos que a conta exata, porque a largura da letra não cresce em linha reta.
+    val fit = if (width > maxWidth) maxWidth.toFloat() / width * 0.97f else 1f
+    Text(text, maxLines = 1, softWrap = false, style = style.copy(fontSize = style.fontSize * fit, lineHeight = style.lineHeight * fit))
 }

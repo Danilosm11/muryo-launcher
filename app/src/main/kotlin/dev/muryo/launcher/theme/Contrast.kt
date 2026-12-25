@@ -44,6 +44,15 @@ fun readableText(text: Int, backgrounds: List<Int>): Int {
         ?: if (worst(WHITE) >= worst(BLACK)) WHITE else BLACK
 }
 
+/** [text] mais apagado sobre [background], só até onde continua legível. */
+fun softText(text: Int, background: Int): Int {
+    fun mix(alpha: Double): Int {
+        fun channel(of: (Int) -> Int) = (of(text) * alpha + of(background) * (1 - alpha)).roundToInt()
+        return BLACK or (channel(::red) shl 16) or (channel(::green) shl 8) or channel(::blue)
+    }
+    return listOf(0.7, 0.8, 0.9).map(::mix).firstOrNull { contrast(it, background) >= MIN_CONTRAST } ?: text
+}
+
 private fun toHsl(argb: Int): Triple<Double, Double, Double> {
     val r = red(argb) / 255.0
     val g = green(argb) / 255.0

@@ -165,4 +165,14 @@ class ThemeSectionTest {
         scrollTap("Salvar")
         assertEquals(listOf("Novo", "C"), settings.themes.map { it.name })
     }
+
+    @Test
+    fun destaqueParecidoComOFundoAvisa() {
+        show()
+        scrollTap("Destaque")
+        rule.onNodeWithText(LOW_CONTRAST).assertDoesNotExist()
+        rule.onNodeWithTag("hex").performTextReplacement("#20242D")
+        rule.waitForIdle()
+        rule.onNodeWithText(LOW_CONTRAST).assertExists()
+    }
 }

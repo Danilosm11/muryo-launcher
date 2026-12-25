@@ -1,6 +1,7 @@
 package dev.muryo.launcher
 
 import android.app.role.RoleManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.background
@@ -85,8 +87,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 private const val INSTANT_MS = 500L
+private const val THEME = "tema"
 
 class SettingsActivity : ComponentActivity() {
     private val app get() = application as MuryoApp
@@ -108,7 +112,14 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
+        // A prévia de um tema importado volta se o Android recriar a tela.
+        savedInstanceState?.getString(THEME)?.let { themeResult = ImportResult.Ok(Json.decodeFromString(it)) }
         setContent { Root() }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        (themeResult as? ImportResult.Ok)?.let { outState.putString(THEME, Json.encodeToString(it.theme)) }
     }
 
     override fun onResume() {
@@ -159,7 +170,7 @@ class SettingsActivity : ComponentActivity() {
             ThemeSection(
                 settings, update, themeResult,
                 // Arquivos .ron não têm um tipo próprio no Android.
-                onImport = { pickTheme.launch(arrayOf("*/*")) },
+                onImport = { choose(pickTheme) },
                 onImportSeen = { themeResult = null },
             )
             return
@@ -185,7 +196,7 @@ class SettingsActivity : ComponentActivity() {
                         }
                         FontSection(
                             settings, update, families,
-                            onImport = { pickFont.launch(arrayOf("*/*")) },
+                            onImport = { choose(pickFont) },
                             onDelete = ::deleteFont,
                         )
                     }
@@ -221,6 +232,13 @@ class SettingsActivity : ComponentActivity() {
         askRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
     }
 
+    private fun choose(picker: ActivityResultLauncher<Array<String>>) = try {
+        picker.launch(arrayOf("*/*"))
+    } catch (e: ActivityNotFoundException) {
+        Log.w("Muryo", "Sem app de arquivos", e)
+        toast(R.string.no_file_app)
+    }
+
     private fun readTheme(uri: Uri) {
         lifecycleScope.launch {
             val bytes = read(uri) { it.readNBytes(MAX_THEME_BYTES + 1) } ?: return@launch toast(R.string.file_failed)
@@ -229,10 +247,16 @@ class SettingsActivity : ComponentActivity() {
     }
 
     private fun readFont(uri: Uri) {
-        lifecycleScope.launch {
+        // Continua mesmo se a pessoa sair da tela no meio.
+        app.scope.launch {
             val name = displayName(uri)
-            val font = read(uri) { app.fonts.import(it, name) } ?: return@launch toast(R.string.font_invalid)
-            app.updateSettings { it.addFont(font) }
+            val read = read(uri) { listOfNotNull(app.fonts.import(it, name)) }
+            val font = read?.firstOrNull()
+            when {
+                read == null -> toastLater(R.string.font_failed)
+                font == null -> toastLater(R.string.font_invalid)
+                else -> app.updateSettings { it.addFont(font) }
+            }
         }
     }
 
@@ -270,5 +294,7 @@ class SettingsActivity : ComponentActivity() {
         name ?: uri.lastPathSegment.orEmpty()
     }
 
-    private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    private suspend fun toastLater(message: Int) = withContext(Dispatchers.Main) { toast(message) }
+
+    private fun toast(message: Int) = Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
 }

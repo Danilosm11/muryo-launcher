@@ -34,10 +34,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,19 +56,23 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.muryo.launcher.MuryoApp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.settings.KnownWallpaper
+import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.ui.LocalColors
 import dev.muryo.launcher.ui.MuryoTheme
+import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.prefersDarkText
 import dev.muryo.launcher.ui.settings.PickerList
 import dev.muryo.launcher.ui.themedPanel
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +85,7 @@ class WallpaperActivity : ComponentActivity() {
     private sealed interface Step {
         data object Waiting : Step
         data class Choose(val pickers: List<WallpaperPicker>) : Step
-        class Frame(val image: Bitmap) : Step
+        class Frame(val image: Bitmap, val light: Boolean) : Step
     }
 
     private val app get() = application as MuryoApp
@@ -87,9 +93,11 @@ class WallpaperActivity : ComponentActivity() {
     private var step by mutableStateOf<Step>(Step.Waiting)
 
     /** Cópia da imagem escolhida: sobrevive se o sistema fechar o launcher. */
-    private val copy by lazy { File(cacheDir, "wallpaper") }
+    private var copy: File? = null
+
+    /** Imagem ainda sendo copiada. */
+    private var source: Uri? = null
     private var pickerOpen = false
-    private var hasCopy = false
 
     private val pick = registerForActivityResult(StartActivityForResult()) { result ->
         pickerOpen = false
@@ -108,10 +116,12 @@ class WallpaperActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         pickerOpen = savedInstanceState?.getBoolean(PICKER_OPEN) == true
-        hasCopy = savedInstanceState?.getBoolean(HAS_COPY) == true
+        copy = savedInstanceState?.getString(COPY)?.let { File(cacheDir, it) }
+        val unfinished = savedInstanceState?.getString(SOURCE)?.let(Uri::parse)
         setContent { Root() }
         when {
-            hasCopy -> lifecycleScope.launch { showCopy() }
+            copy != null -> lifecycleScope.launch { showCopy() }
+            unfinished != null -> receive(unfinished)
             !pickerOpen -> lifecycleScope.launch { start() }
         }
     }
@@ -119,15 +129,21 @@ class WallpaperActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(PICKER_OPEN, pickerOpen)
-        outState.putBoolean(HAS_COPY, hasCopy)
+        outState.putString(COPY, copy?.name)
+        outState.putString(SOURCE, source?.toString())
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing) app.scope.launch(Dispatchers.IO) { copy.delete() }
+        val done = copy ?: return
+        if (isFinishing) app.scope.launch(Dispatchers.IO) { done.delete() }
     }
 
     private suspend fun start() {
+        withContext(Dispatchers.IO) {
+            val old = System.currentTimeMillis() - FORGOTTEN_MS
+            cacheDir.listFiles().orEmpty().filter { it.name.startsWith("wallpaper") && it.lastModified() < old }.forEach { it.delete() }
+        }
         val installed = pickers.installed()
         val chosen = chosenPicker(app.settingsStore.settings.first().wallpaperPicker, installed)
         if (chosen != null) open(chosen) else step = Step.Choose(installed)
@@ -154,43 +170,57 @@ class WallpaperActivity : ComponentActivity() {
 
     private fun receive(uri: Uri) {
         step = Step.Waiting
+        source = uri
         lifecycleScope.launch {
-            hasCopy = withContext(Dispatchers.IO) {
-                try {
-                    val input = contentResolver.openInputStream(uri) ?: throw IOException("Sem conteúdo")
-                    input.use { from -> copy.outputStream().use { from.copyTo(it) } }
-                    true
-                } catch (e: IOException) {
-                    Log.w(TAG, "Imagem não copiada", e)
-                    false
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: RuntimeException) {
-                    // Sem permissão, ou um defeito do outro app, que chega aqui com qualquer tipo.
-                    Log.w(TAG, "O app de imagens falhou", e)
-                    false
-                }
+            // Um arquivo por escolha: uma cópia interrompida não estraga a seguinte.
+            val target = File(cacheDir, "$PREFIX${UUID.randomUUID()}")
+            var done = false
+            try {
+                done = copyTo(target, uri)
+            } finally {
+                if (!done) target.delete()
             }
-            if (hasCopy) showCopy() else fail()
+            source = null
+            if (!done) return@launch fail()
+            copy = target
+            showCopy()
+        }
+    }
+
+    private suspend fun copyTo(target: File, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val input = contentResolver.openInputStream(uri) ?: throw IOException("Sem conteúdo")
+            input.use { from -> target.outputStream().use { from.copyTo(it) } }
+            true
+        } catch (e: IOException) {
+            Log.w(TAG, "Imagem não copiada", e)
+            false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            // Sem permissão, ou um defeito do outro app, que chega aqui com qualquer tipo.
+            Log.w(TAG, "O app de imagens falhou", e)
+            false
         }
     }
 
     private suspend fun showCopy() {
-        val image = withContext(Dispatchers.IO) {
+        val file = copy ?: return fail()
+        val frame = withContext(Dispatchers.IO) {
             try {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(copy)) { decoder, info, _ ->
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
                     decoder.setTargetSampleSize(sampleSize(info.size.width, info.size.height))
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }.let {
                     // Imagens de 16 bits ocupam o dobro e passam do limite do que a tela desenha.
                     if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false)
-                }
+                }.let { Step.Frame(it, isLightBehindClock(it)) }
             } catch (e: IOException) {
                 Log.w(TAG, "Imagem não abriu", e)
                 null
             }
         }
-        if (image != null) step = Step.Frame(image) else fail()
+        if (frame != null) step = frame else fail()
     }
 
     private fun fail() {
@@ -213,8 +243,11 @@ class WallpaperActivity : ComponentActivity() {
 
     private suspend fun setWallpaper(image: Bitmap, area: Rect, width: Int, height: Int, which: Int): Boolean = try {
         val framed = createBitmap(width, height)
+        // Numa imagem minúscula o arredondamento daria um recorte vazio, e o wallpaper sairia preto.
+        val left = area.left.roundToInt().coerceAtMost(image.width - 1)
+        val top = area.top.roundToInt().coerceAtMost(image.height - 1)
         val source = android.graphics.Rect(
-            area.left.roundToInt(), area.top.roundToInt(), area.right.roundToInt(), area.bottom.roundToInt(),
+            left, top, area.right.roundToInt().coerceAtLeast(left + 1), area.bottom.roundToInt().coerceAtLeast(top + 1),
         )
         val canvas = Canvas(framed)
         // O mesmo fundo da prévia, para imagens com partes transparentes.
@@ -240,7 +273,7 @@ class WallpaperActivity : ComponentActivity() {
 
     /** Cor média do canto superior esquerdo, onde ficam o relógio e a data. */
     private fun isLightBehindClock(wallpaper: Bitmap): Boolean {
-        val corner = Bitmap.createBitmap(wallpaper, 0, 0, wallpaper.width * 3 / 5, wallpaper.height / 5)
+        val corner = Bitmap.createBitmap(wallpaper, 0, 0, (wallpaper.width * 3 / 5).coerceAtLeast(1), (wallpaper.height / 5).coerceAtLeast(1))
         val pixels = IntArray(16 * 16)
         corner.scale(16, 16).getPixels(pixels, 0, 16, 0, 0, 16, 16)
         fun average(shift: Int) = pixels.sumOf { it shr shift and 0xFF } / pixels.size
@@ -255,6 +288,14 @@ class WallpaperActivity : ComponentActivity() {
         val safeMode by app.safeStart.safeMode.collectAsStateWithLifecycle()
         val settings = app.shown(saved, safeMode)
         val fonts = loadFonts(app.fonts, settings) ?: return
+        val frame = step as? Step.Frame
+        val darkIcons = darkBarIcons(frame == null, frame?.light == true, settings.activeTheme.colors.background)
+        LaunchedEffect(darkIcons) {
+            WindowCompat.getInsetsController(window, window.decorView).run {
+                isAppearanceLightStatusBars = darkIcons
+                isAppearanceLightNavigationBars = darkIcons
+            }
+        }
         MuryoTheme(settings, fonts.launcher, fonts.clock) {
             Box(Modifier.fillMaxSize().background(Color(LocalColors.current.background)), Alignment.Center) {
                 when (val now = step) {
@@ -286,8 +327,10 @@ class WallpaperActivity : ComponentActivity() {
         val size = Size(image.width.toFloat(), image.height.toFloat())
         val bounds = remember { windowManager.maximumWindowMetrics.bounds }
         val screen = Size(bounds.width().toFloat(), bounds.height().toFloat())
-        var zoom by remember { mutableFloatStateOf(1f) }
-        var center by remember { mutableStateOf(size.center) }
+        var zoom by rememberSaveable { mutableFloatStateOf(1f) }
+        var centerX by rememberSaveable { mutableFloatStateOf(size.width / 2) }
+        var centerY by rememberSaveable { mutableFloatStateOf(size.height / 2) }
+        val center = Offset(centerX, centerY)
         val area = visibleRect(size, screen, zoom, center)
 
         androidx.compose.foundation.Canvas(
@@ -295,8 +338,10 @@ class WallpaperActivity : ComponentActivity() {
                 detectTransformGestures { _, pan, change, _ ->
                     zoom = (zoom * change).coerceIn(1f, MAX_ZOOM)
                     // Parte do que está visível, para o arraste responder na hora nas pontas.
-                    val now = visibleRect(size, screen, zoom, center)
-                    center = now.center - pan * (now.width / screen.width)
+                    val now = visibleRect(size, screen, zoom, Offset(centerX, centerY))
+                    val moved = now.center - pan * (now.width / screen.width)
+                    centerX = moved.x
+                    centerY = moved.y
                 }
             },
         ) {
@@ -331,8 +376,9 @@ class WallpaperActivity : ComponentActivity() {
     private companion object {
         const val TAG = "Muryo"
         const val PICKER_OPEN = "seletorAberto"
-        const val HAS_COPY = "temCopia"
+        const val COPY = "copia"
+        const val SOURCE = "origem"
+        const val PREFIX = "wallpaper-"
+        const val FORGOTTEN_MS = 24 * 60 * 60 * 1000L
     }
 }
-
-private val Size.center get() = Offset(width / 2, height / 2)

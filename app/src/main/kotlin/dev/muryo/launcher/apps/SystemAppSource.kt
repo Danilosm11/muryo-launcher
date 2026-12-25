@@ -46,9 +46,10 @@ class SystemAppSource(private val context: Context) : AppSource {
     override fun installed(): List<AppEntry> = readProfiles(launcherApps.profiles, Process.myUserHandle()) { user ->
         val serial = users.getSerialNumberForUser(user)
         launcherApps.getActivityList(null, user).map { info ->
+            val label = info.label.toString()
             AppEntry(
-                AppKey(info.componentName.packageName, info.componentName.className, serial),
-                info.label.toString(),
+                AppKey(info.componentName.packageName, info.componentName.className, serial), label,
+                if (user == Process.myUserHandle()) label else context.packageManager.getUserBadgedLabel(label, user).toString(),
             )
         }
     }

@@ -8,12 +8,13 @@ import dev.muryo.launcher.apps.UsageStore
 import dev.muryo.launcher.fonts.FontStore
 import dev.muryo.launcher.icons.IconLoader
 import dev.muryo.launcher.icons.IconPacks
+import dev.muryo.launcher.icons.PackWatch
 import dev.muryo.launcher.icons.SystemAppIcons
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.safety.SafeStart
 import dev.muryo.launcher.settings.SettingsStore
+import dev.muryo.launcher.settings.deleteFont
 import dev.muryo.launcher.settings.safe
-import dev.muryo.launcher.settings.withoutMissingPack
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +40,7 @@ class MuryoApp : Application() {
     val iconPacks by lazy { IconPacks(this) }
     val iconLoader by lazy { IconLoader(iconPacks, SystemAppIcons(this), density = { resources.displayMetrics.density }) }
 
+    private val packWatch = PackWatch()
     private val _iconVersion = MutableStateFlow(0)
 
     /** Aumenta quando algum ícone precisa ser desenhado de novo. */
@@ -65,7 +67,11 @@ class MuryoApp : Application() {
         scope.launch {
             // Só com a lista lida de verdade: sem ela, toda fonte pareceria sobra.
             val saved = settingsStore.read() ?: return@launch
-            fonts.keepOnly(saved.fonts.mapTo(HashSet()) { it.id }, before = started)
+            val ids = saved.fonts.mapTo(HashSet()) { it.id }
+            fonts.keepOnly(ids, before = started)
+            // As fontes não vão para o backup na nuvem: depois de restaurar, só os nomes voltam.
+            val lost = fonts.missing(ids)
+            if (lost.isNotEmpty()) settingsStore.update { lost.fold(it) { all, id -> all.deleteFont(id) } }
         }
     }
 
@@ -81,13 +87,9 @@ class MuryoApp : Application() {
         }
     }
 
-    /** Esquece o pack desinstalado. Devolve `true` se precisou mudar. */
-    suspend fun dropMissingPack(): Boolean {
-        val installed = iconPacks.installed().mapTo(HashSet()) { it.packageName }
-        var dropped = false
-        settingsStore.update { old -> old.withoutMissingPack(installed).also { dropped = it != old } }
-        return dropped
-    }
+    /** Se o pack em uso acabou de ser desinstalado. */
+    suspend fun packRemoved(pack: String): Boolean =
+        packWatch.removed(pack, iconPacks.installed().mapTo(HashSet()) { it.packageName })
 
     /** Atualiza os ícones de calendário quando o dia muda. */
     fun refreshDay() {

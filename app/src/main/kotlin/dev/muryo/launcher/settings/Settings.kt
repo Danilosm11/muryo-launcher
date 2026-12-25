@@ -30,9 +30,14 @@ data class HomeSettings(
     val dockApps: List<AppKey?>? = null,
     val rowEnabled: Boolean = false,
     val rowApps: List<AppKey?> = List(ROW_SLOTS) { null },
+    val rowLabels: Boolean = true,
     val clockEnabled: Boolean = true,
     val clockColor: ClockColor = ClockColor.AUTO,
 )
+
+/** Sem relógio nem fileira, a opção some da tela e a cor volta a seguir o wallpaper. */
+val HomeSettings.shownClockColor: ClockColor
+    get() = if (clockEnabled || rowEnabled) clockColor else ClockColor.AUTO
 
 @Serializable
 data class DrawerSettings(

@@ -38,5 +38,7 @@ fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<I
     for (pack in packs.orEmpty()) {
         RadioRow(pack.label, settings.iconPack == pack.packageName) { onUpdate { it.copy(iconPack = pack.packageName) } }
     }
+    val missing = settings.iconPack?.takeIf { chosen -> packs != null && packs.none { it.packageName == chosen } }
+    if (missing != null) RadioRow(missing, selected = true, hint = stringResource(R.string.pack_missing)) {}
     if (packs?.isEmpty() == true) Hint(stringResource(R.string.no_packs))
 }

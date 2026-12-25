@@ -36,6 +36,9 @@ fun HomeSection(settings: MuryoSettings, onUpdate: SettingsUpdate) {
         }
     }
     SwitchRow(stringResource(R.string.row), home.rowEnabled) { on -> change { it.copy(rowEnabled = on) } }
+    if (home.rowEnabled) {
+        SwitchRow(stringResource(R.string.row_labels), home.rowLabels) { on -> change { it.copy(rowLabels = on) } }
+    }
     SwitchRow(stringResource(R.string.clock), home.clockEnabled) { on -> change { it.copy(clockEnabled = on) } }
     if (home.clockEnabled || home.rowEnabled) {
         ChoiceRow(

@@ -1,5 +1,7 @@
 package dev.muryo.launcher.theme
 
+import dev.muryo.launcher.settings.addFont
+import dev.muryo.launcher.settings.ImportedFont
 import dev.muryo.launcher.settings.Borders
 import dev.muryo.launcher.settings.BuiltInTheme
 import dev.muryo.launcher.settings.MuryoSettings
@@ -76,5 +78,14 @@ class ThemeOpsTest {
         assertNotEquals("mocha", copy.id)
         assertEquals("mocha", s.themeId)
         assertEquals(1, base.duplicateTheme(BuiltInTheme.id).themes.size)
+    }
+
+    @Test
+    fun nomesRepetidosGanhamNumero() {
+        var s = MuryoSettings()
+        repeat(3) { s = s.duplicateTheme(BuiltInTheme.id) }
+        assertEquals(listOf("Muryo (cópia)", "Muryo (cópia) 2", "Muryo (cópia) 3"), s.themes.map { it.name })
+        val font = ImportedFont("1", "Serifa")
+        assertEquals(listOf("Serifa", "Serifa 2"), s.addFont(font).addFont(font.copy(id = "2")).fonts.map { it.name })
     }
 }

@@ -38,6 +38,11 @@ class FontStore(private val dir: File) {
         if (valid) ImportedFont(id, fileName.substringBeforeLast('.').trim().ifEmpty { fileName }) else null
     }
 
+    /** Quais das fontes da lista não têm mais arquivo. */
+    suspend fun missing(ids: Set<String>): Set<String> = withContext(Dispatchers.IO) {
+        ids.filterTo(HashSet()) { !File(dir, it).exists() }
+    }
+
     /** Apaga cópias que ficaram fora da lista de fontes, se forem anteriores a [before]. */
     suspend fun keepOnly(ids: Set<String>, before: Long) = withContext(Dispatchers.IO) {
         dir.listFiles().orEmpty().filter { it.name !in ids && it.lastModified() < before }.forEach { it.delete() }

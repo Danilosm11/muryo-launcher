@@ -1,5 +1,8 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.ui.geometry.Offset
+import dev.muryo.launcher.settings.shownClockColor
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -246,5 +249,49 @@ class HomeScreenTest {
         rule.onNodeWithText("Configurações").assertDoesNotExist()
         rule.onRoot().performTouchInput { longClick(center) }
         rule.onNodeWithText("Configurações").assertIsDisplayed()
+    }
+
+    @Test
+    fun talkBackAbreAGavetaSemGesto() {
+        settings = settings.copy(home = base.copy(search = SearchPlace.HIDDEN))
+        show()
+        val action = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.CustomActions)).fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions].single { it.label == "Abrir a gaveta" }
+        rule.runOnIdle { action.action() }
+        assertEquals(listOf<HomeEvent>(HomeEvent.OpenDrawer), events)
+    }
+
+    @Test
+    fun nomesDaFileiraNaoDependemDaGaveta() {
+        settings = settings.copy(home = base.copy(rowEnabled = true), drawer = settings.drawer.copy(showLabels = false))
+        show()
+        rule.onNodeWithText("Agenda", useUnmergedTree = true).assertIsDisplayed()
+        settings = settings.copy(home = settings.home.copy(rowLabels = false))
+        rule.waitForIdle()
+        rule.onNodeWithText("Agenda", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun corDoRelogioSoValeComAlgoNaTela() {
+        val dark = HomeSettings(clockColor = ClockColor.DARK)
+        assertEquals(ClockColor.DARK, dark.shownClockColor)
+        assertEquals(ClockColor.DARK, dark.copy(clockEnabled = false, rowEnabled = true).shownClockColor)
+        assertEquals(ClockColor.AUTO, dark.copy(clockEnabled = false).shownClockColor)
+    }
+
+    @Test
+    fun inicioDuranteOArrasteNaoAbreAGaveta() {
+        var presses by mutableStateOf(0)
+        rule.setContent {
+            CompositionLocalProvider(LocalHomePresses provides presses) {
+                MuryoTheme(settings, null, null) { HomeScreen(settings, emptyMap(), { events += it }) }
+            }
+        }
+        rule.onRoot().performTouchInput { down(center); repeat(6) { moveBy(Offset(0f, -100f)) } }
+        rule.runOnIdle { presses++ }
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(emptyList<HomeEvent>(), events)
     }
 }

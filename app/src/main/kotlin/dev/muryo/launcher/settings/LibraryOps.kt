@@ -1,6 +1,11 @@
 package dev.muryo.launcher.settings
 
-fun MuryoSettings.addFont(font: ImportedFont): MuryoSettings = copy(fonts = fonts + font)
+/** Numera um nome repetido: "Tema", "Tema 2", "Tema 3". */
+internal fun uniqueName(name: String, taken: Collection<String>): String =
+    if (name !in taken) name else generateSequence(2) { it + 1 }.map { "$name $it" }.first { it !in taken }
+
+fun MuryoSettings.addFont(font: ImportedFont): MuryoSettings =
+    copy(fonts = fonts + font.copy(name = uniqueName(font.name, fonts.map { it.name })))
 
 /** Quem usava a fonte apagada volta ao padrão. */
 fun MuryoSettings.deleteFont(id: String): MuryoSettings = copy(
@@ -8,7 +13,3 @@ fun MuryoSettings.deleteFont(id: String): MuryoSettings = copy(
     launcherFontId = launcherFontId.takeIf { it != id },
     clockFontId = clockFontId.takeIf { it != id },
 )
-
-/** Volta aos ícones originais se o pack escolhido foi desinstalado. */
-fun MuryoSettings.withoutMissingPack(installed: Set<String>): MuryoSettings =
-    if (iconPack == null || iconPack in installed) this else copy(iconPack = null)

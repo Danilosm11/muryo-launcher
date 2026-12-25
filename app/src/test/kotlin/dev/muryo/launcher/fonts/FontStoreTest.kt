@@ -105,4 +105,10 @@ class FontStoreTest {
         assertEquals(listOf(kept.id), files())
         assertNull(store.family(lost.id))
     }
+
+    @Test
+    fun dizQuaisFontesPerderamOArquivo() = runTest {
+        val kept = store.import(ByteArrayInputStream(ttf), "a.ttf")!!
+        assertEquals(setOf("sumiu"), store.missing(setOf(kept.id, "sumiu")))
+    }
 }

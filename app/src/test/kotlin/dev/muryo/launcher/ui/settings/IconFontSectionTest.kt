@@ -1,5 +1,9 @@
 package dev.muryo.launcher.ui.settings
 
+import androidx.compose.ui.test.assertIsDisplayed
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import dev.muryo.launcher.icons.PackWatch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,12 +28,10 @@ import dev.muryo.launcher.settings.ImportedFont
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.addFont
 import dev.muryo.launcher.settings.deleteFont
-import dev.muryo.launcher.settings.withoutMissingPack
 import dev.muryo.launcher.theme.addTheme
 import dev.muryo.launcher.ui.MuryoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,13 +77,21 @@ class IconFontSectionTest {
     }
 
     @Test
-    fun packRemovidoVoltaEAvisa() {
-        settings = settings.copy(iconPack = "com.delta", tintIcons = true)
-        assertSame(settings, settings.withoutMissingPack(setOf("com.delta")))
-        val fixed = settings.withoutMissingPack(setOf("com.arcticons"))
-        assertNull(fixed.iconPack)
-        // MainActivity mostra o aviso quando a opção muda.
-        assertEquals(settings.copy(iconPack = null), fixed)
+    fun packQueFaltaContinuaEscolhidoEApareceNaLista() {
+        settings = settings.copy(iconPack = "com.delta")
+        show { IconSection(settings, update, listOf(arcticons)) }
+        rule.onNodeWithText("com.delta").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Não está instalado", substring = true).assertExists()
+        assertEquals("com.delta", settings.iconPack)
+    }
+
+    @Test
+    fun avisoDePackSoQuandoSomeDuranteOUso() {
+        val watch = PackWatch()
+        assertFalse("nunca foi visto: backup restaurado", watch.removed("com.delta", emptySet()))
+        assertFalse(watch.removed("com.delta", setOf("com.delta")))
+        assertTrue(watch.removed("com.delta", emptySet()))
+        assertFalse("só avisa uma vez", watch.removed("com.delta", emptySet()))
     }
 
     @Test
