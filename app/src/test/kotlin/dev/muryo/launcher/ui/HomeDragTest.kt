@@ -50,7 +50,7 @@ import org.robolectric.annotation.Config
 class HomeDragTest {
     @get:Rule val rule = createComposeRule()
 
-    private val entries = listOf("Agenda", "Mapas", "Notas", "Zoom").map { AppEntry(AppKey(it, "$it.Main", 0), it) }
+    private var entries = listOf("Agenda", "Mapas", "Notas", "Zoom").map { AppEntry(AppKey(it, "$it.Main", 0), it) }
     private val agenda = entries[0].key
     private var settings by mutableStateOf(MuryoSettings(home = HomeSettings(dockApps = entries.take(2).map { it.key })))
     private val drag = HomeDrag()
@@ -348,5 +348,75 @@ class HomeDragTest {
         touch { updatePointerTo(0, notas); up() }
         rule.waitForIdle()
         assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 2), join = true)), events)
+    }
+
+    private fun openDrawer(vararg folders: Folder) {
+        settings = settings.copy(home = HomeSettings(dockApps = listOf(null)), drawer = settings.drawer.copy(folders = folders.toList()))
+        show()
+        rule.runOnIdle { drawer.show() }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun soltarUmAppEmOutroNaGavetaCriaPasta() {
+        openDrawer()
+        hold(center(rule.onNodeWithText("Agenda")))
+        moveTo(center(rule.onNodeWithText("Notas")))
+        assertTrue(drawer.open)
+        lift()
+        assertEquals(listOf<HomeEvent>(DrawerFolderEvent.Join(agenda, entries[2].key)), events)
+    }
+
+    @Test
+    fun pelaAreaDaBuscaOAppVaiDaGavetaParaATela() {
+        openDrawer()
+        val cell = center(rule.onNodeWithTag("grade-9"))
+        val from = center(rule.onNodeWithText("Agenda"))
+        hold(from)
+        moveTo(from + Offset(60f, 60f))
+        moveTo(center(rule.onNodeWithTag("para-a-tela")))
+        assertFalse(drawer.open)
+        moveTo(cell)
+        lift()
+        assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, null, SlotRef(Slots.GRID, 9))), events)
+    }
+
+    @Test
+    fun arrastarParaForaDaPastaDaGaveta() {
+        openDrawer(Folder("p", "Jogos", entries.take(3).map { it.key }))
+        rule.onNodeWithText("Agenda").assertDoesNotExist()
+        rule.onNodeWithText("Jogos").performClick()
+        val zoom = center(rule.onNodeWithText("Zoom"))
+        hold(center(rule.onNodeWithText("Agenda")))
+        moveTo(zoom + Offset(0f, 700f))
+        panel.assertDoesNotExist()
+        lift()
+        assertEquals(listOf<HomeEvent>(DrawerFolderEvent.TakeOut("p", agenda)), events)
+    }
+
+    @Test
+    fun soltarUmAppNaPastaDaGaveta() {
+        openDrawer(Folder("p", "Jogos", entries.take(2).map { it.key }))
+        hold(center(rule.onNodeWithText("Zoom")))
+        moveTo(center(rule.onNodeWithText("Jogos")))
+        lift()
+        assertEquals(listOf<HomeEvent>(DrawerFolderEvent.Join(entries[3].key, dev.muryo.launcher.settings.folderKey("p"))), events)
+    }
+
+    @Test
+    fun aGavetaRolaComOAppNoDedo() {
+        entries = entries.take(1) + (10..99).map { AppEntry(AppKey("App$it", "M", 0), "App $it") }
+        openDrawer()
+        rule.onNodeWithText("App 99").assertDoesNotExist()
+        hold(center(rule.onNodeWithText("Agenda")))
+        val exit = rule.onNodeWithTag("tela").fetchSemanticsNode().boundsInRoot
+        moveTo(exit.center)
+        moveTo(Offset(exit.center.x, rule.onNodeWithTag("para-a-tela").fetchSemanticsNode().boundsInRoot.top - 60f))
+        rule.mainClock.advanceTimeBy(10_000)
+        rule.waitForIdle()
+        assertTrue(drawer.open)
+        moveTo(center(rule.onNodeWithText("App 99")))
+        lift()
+        assertEquals(listOf<HomeEvent>(DrawerFolderEvent.Join(agenda, entries.last().key)), events)
     }
 }

@@ -1,5 +1,6 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.ui.test.onNodeWithTag
 import dev.muryo.launcher.apps.AppShortcut
 import dev.muryo.launcher.apps.AppOwner
 import androidx.compose.ui.test.assertIsNotFocused
@@ -413,5 +414,41 @@ class DrawerScreenTest {
         settings = settings.copy(iconSpacing = 0f)
         rule.waitForIdle()
         assertTrue("$wide ${gap()}", gap() < wide && gap() > 0)
+    }
+
+    private val folder get() = dev.muryo.launcher.settings.Folder("p", "", entries.filter { it.label in setOf("Calculadora", "Câmera") }.map { it.key })
+
+    @Test
+    fun pastaSemNomeGuardaOsAppsEABuscaAchaTodos() {
+        settings = settings.copy(drawer = settings.drawer.copy(folders = listOf(folder)))
+        show()
+        assertTrue(!shown("Calculadora") && !shown("Câmera") && !shown("Pasta") && shown("Zoom"))
+        rule.onNodeWithTag("pasta-da-gaveta").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Câmera").performClick()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.Launch(folder.apps.first { it in entries.filter { e -> e.label == "Câmera" }.map { e -> e.key } })), events)
+        type("cam")
+        assertTrue(shown("Câmera"))
+    }
+
+    @Test
+    fun pastaPorBotoes() {
+        settings = settings.copy(drawer = settings.drawer.copy(folders = listOf(folder)))
+        show()
+        val zoom = entries.first { it.label == "Zoom" }.key
+        rule.onNodeWithText("Zoom").performTouchInput { longClick() }
+        rule.onNodeWithText("Pôr numa pasta").performClick()
+        rule.onNodeWithTag("escolher-pasta").performClick()
+        rule.onNodeWithText("Zoom").performTouchInput { longClick() }
+        rule.onNodeWithText("Pôr numa pasta").performClick()
+        rule.onNodeWithText("Nova pasta").performClick()
+        rule.onNodeWithTag("pasta-da-gaveta").performTouchInput { longClick() }
+        rule.onNodeWithText("Desfazer a pasta").performClick()
+        assertEquals(
+            listOf<DrawerEvent>(
+                DrawerFolderEvent.Join(zoom, dev.muryo.launcher.settings.folderKey("p")), DrawerFolderEvent.Start(zoom), DrawerFolderEvent.Undo("p"),
+            ),
+            events,
+        )
     }
 }

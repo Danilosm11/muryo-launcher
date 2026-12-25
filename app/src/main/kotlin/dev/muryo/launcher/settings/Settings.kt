@@ -66,6 +66,8 @@ data class DrawerSettings(
     val columns: Int = 4,
     val iconSizeDp: Int = 48,
     val showLabels: Boolean = true,
+    /** Aparecem antes dos apps, na ordem em que foram criadas. */
+    val folders: List<Folder> = emptyList(),
 )
 
 /** Cores em ARGB. */
@@ -201,6 +203,7 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
         search = if (drawer.search == SearchPlace.HIDDEN) SearchPlace.BOTTOM else drawer.search,
         columns = drawer.columns.coerceIn(COLUMN_RANGE),
         iconSizeDp = drawer.iconSizeDp.coerceIn(ICON_SIZE_RANGE),
+        folders = drawer.folders.checked(),
     ),
     themes = themes.map { theme ->
         theme.copy(

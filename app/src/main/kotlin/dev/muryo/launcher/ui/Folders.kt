@@ -105,11 +105,12 @@ internal fun FolderPanel(
     onClose: () -> Unit,
     onLaunch: (AppKey) -> Unit,
     onTakeOut: (AppKey) -> Unit,
-    onAdd: () -> Unit,
+    onAdd: (() -> Unit)?,
     onRename: () -> Unit,
     open: Boolean = true,
     origin: Rect? = null,
     onClosed: () -> Unit = {},
+    inDrawer: Boolean = false,
 ) {
     BackHandler(enabled = open, onBack = onClose)
     val millis = (FOLDER_MILLIS * LocalMotion.current.factor).toInt()
@@ -167,9 +168,9 @@ internal fun FolderPanel(
                 GridCells.Fixed(COLUMNS), Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(inside) { (key, app) -> FolderApp(folder.id, key, app, iconSize, onLaunch) { onTakeOut(key) } }
+                items(inside) { (key, app) -> FolderApp(folder.id, key, app, iconSize, inDrawer, onLaunch) { onTakeOut(key) } }
             }
-            TextButton(onAdd, Modifier.align(Alignment.CenterHorizontally)) {
+            if (onAdd != null) TextButton(onAdd, Modifier.align(Alignment.CenterHorizontally)) {
                 Text(stringResource(R.string.add_app), color = Color(colors.accent))
             }
         }
@@ -177,7 +178,7 @@ internal fun FolderPanel(
 }
 
 @Composable
-private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int, onLaunch: (AppKey) -> Unit, onTakeOut: () -> Unit) {
+private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int, inDrawer: Boolean, onLaunch: (AppKey) -> Unit, onTakeOut: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val drag = LocalHomeDrag.current
     Column(
@@ -185,7 +186,7 @@ private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int,
             onClick = { onLaunch(app.key) },
             onLongClick = {
                 menu = true
-                drag?.arm(key, from = null, folder = folder) { menu = false }
+                drag?.arm(key, from = null, folder = folder, drawer = inDrawer) { menu = false }
             },
         ),
         horizontalAlignment = Alignment.CenterHorizontally,

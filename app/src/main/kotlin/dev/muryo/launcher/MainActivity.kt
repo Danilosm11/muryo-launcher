@@ -1,5 +1,9 @@
 package dev.muryo.launcher
 
+import dev.muryo.launcher.settings.undoFolder
+import dev.muryo.launcher.settings.startFolder
+import dev.muryo.launcher.settings.join
+import dev.muryo.launcher.ui.DrawerFolderEvent
 import android.app.WallpaperManager
 import android.content.Intent
 import android.os.Bundle
@@ -241,7 +245,7 @@ class MainActivity : ComponentActivity() {
                     drag, settings.drawer.iconSizeDp,
                     onStart = { from -> if (from == null) drawer.hide() },
                     // Solto antes de a gaveta sair da frente, a pessoa nem viu onde caiu.
-                    onEvent = { if (drawer.progress < 0.5f) onHomeEvent(it) },
+                    onEvent = { if (it is DrawerFolderEvent || drawer.progress < 0.5f) onHomeEvent(it) },
                 ) {
                     Box(
                         Modifier
@@ -302,10 +306,27 @@ class MainActivity : ComponentActivity() {
             HomeEvent.AddWidget -> startActivity(Intent(this, WidgetActivity::class.java))
             is HomeEvent.MoveWidget -> updateHome { it.moveWidget(event.id, event.to) }
             is HomeEvent.ResizeWidget -> updateHome { it.resizeWidget(event.id, event.columns, event.rows) }
+            is DrawerFolderEvent -> onDrawerFolder(event)
             is HomeEvent.RemoveWidget -> {
                 updateHome { it.removeWidget(event.id) }
                 widgets.delete(event.id)
             }
+        }
+    }
+
+    private fun onDrawerFolder(event: DrawerFolderEvent) {
+        val installed = installed()
+        app.updateSettings { all ->
+            val drawer = all.drawer
+            all.copy(
+                drawer = when (event) {
+                    is DrawerFolderEvent.Join -> drawer.join(event.key, event.onto, installed, newId())
+                    is DrawerFolderEvent.Start -> drawer.startFolder(event.key, installed, newId())
+                    is DrawerFolderEvent.TakeOut -> drawer.takeOut(event.folder, event.key)
+                    is DrawerFolderEvent.Rename -> drawer.renameFolder(event.folder, event.name)
+                    is DrawerFolderEvent.Undo -> drawer.undoFolder(event.folder)
+                },
+            )
         }
     }
 
@@ -316,6 +337,7 @@ class MainActivity : ComponentActivity() {
     private fun onDrawerEvent(event: DrawerEvent, settings: MuryoSettings, installed: Set<AppKey>) {
         when (event) {
             is DrawerEvent.Launch -> open(event.key)
+            is DrawerFolderEvent -> onDrawerFolder(event)
             is DrawerEvent.Picked -> {
                 val into = (drawer.mode as? DrawerMode.Pick)?.into == true
                 val known = installed()

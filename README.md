@@ -15,7 +15,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.2-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.3-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
@@ -41,6 +41,8 @@ O número no nome do arquivo é a versão, definida no começo de `app/build.gra
 - Leve um app até a beirada da tela para passar de página. Cabem cinco.
 - Segure um espaço vazio e toque em "Adicionar widget"; segure o widget para mover, mudar o tamanho ou remover.
 - Em Configurações, Ícones, escolha o tamanho, o espaço entre os ícones, o formato deles e a luz ou sombra atrás das letras.
+- Na gaveta também: solte um app em cima de outro para criar uma pasta. Ela fica no alto; a busca acha todos os apps.
+- Para levar um app da gaveta à tela inicial, arraste até o lugar da busca.
 - Segure um app na gaveta para escondê-lo. Para mostrar de novo: Configurações, Gaveta.
 - Em Configurações, "Exportar opções" guarda tudo num arquivo, menos os widgets.
 - Deslize para cima para abrir a gaveta; toque na busca para já digitar.

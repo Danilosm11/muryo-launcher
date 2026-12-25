@@ -1,5 +1,11 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.folderKey
+import dev.muryo.launcher.settings.folderId
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.muryo.launcher.settings.spaced
 import android.os.Trace
 import androidx.activity.compose.BackHandler
@@ -236,11 +242,28 @@ fun DrawerScreen(
         val cookie = state.query.hashCode()
         view.viewTreeObserver.registerFrameCommitCallback { Trace.endAsyncSection(KEY_TO_FRAME, cookie) }
     }
+    // Procurando ou escolhendo um app, todos aparecem soltos.
+    val grouped = mode is DrawerMode.Browse && state.query.isBlank()
+    val folders = installedFolders(settings.drawer.folders, apps)
+        .let { all -> remember(all, hidden) { all.map { folder -> folder.copy(apps = folder.apps - hidden) }.filter { it.apps.isNotEmpty() } } }
+    val folderWord = stringResource(R.string.folder)
+    val shown = remember(results, folders, grouped) {
+        if (!grouped || folders.isEmpty()) return@remember results
+        val inside = folders.flatMapTo(HashSet()) { it.apps }
+        folders.map { AppEntry(folderKey(it.id), it.name, spoken = it.name.ifEmpty { folderWord }) } + results.filter { it.key !in inside }
+    }
+    val drag = LocalHomeDrag.current
     val choose: (AppKey) -> Unit = { key ->
         onEvent(if (mode is DrawerMode.Pick) DrawerEvent.Picked(mode.ref, key) else DrawerEvent.Launch(key))
     }
     PreloadIcons(index.apps, drawer.iconSizeDp)
     var replacing by remember(LocalHomePresses.current) { mutableStateOf<Pair<Slots, AppKey>?>(null) }
+    var folderShown by remember(LocalHomePresses.current, state.visits) { mutableStateOf<HomeEvent.OpenFolder?>(null) }
+    var folderOpen by remember(LocalHomePresses.current, state.visits) { mutableStateOf(false) }
+    var naming by remember(LocalHomePresses.current, state.visits) { mutableStateOf<String?>(null) }
+    var filing by remember(LocalHomePresses.current, state.visits) { mutableStateOf<AppKey?>(null) }
+    val inDrawer = drag?.inDrawer == true
+    LaunchedEffect(inDrawer) { if (inDrawer) folderOpen = false }
     val addTo: (Slots, AppKey) -> Unit = { slots, key ->
         if (settings.home.placeFor(slots, key, apps.keys) == AddPlace.Full) {
             replacing = slots to key
@@ -249,36 +272,79 @@ fun DrawerScreen(
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Color(LocalColors.current.background))
-            .windowInsetsPadding(WindowInsets.systemBars)
-            .imePadding()
-            .padding(horizontal = SIDE.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (mode is DrawerMode.Pick) {
-            Text(
-                stringResource(R.string.pick_app),
-                color = Color(LocalColors.current.text), style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        val search = @Composable { SearchField(state) { if (state.query.isNotBlank()) results.firstOrNull()?.let { choose(it.key) } } }
-        if (drawer.search == SearchPlace.TOP) search()
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (results.isEmpty() && (state.query.isNotBlank() || hidden.isNotEmpty())) {
+    CompositionLocalProvider(LocalFolders provides folders) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color(LocalColors.current.background))
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .imePadding()
+                .padding(horizontal = SIDE.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (mode is DrawerMode.Pick) {
                 Text(
-                    stringResource(if (state.query.isBlank()) R.string.all_hidden else R.string.no_results),
-                    Modifier.align(Alignment.Center), color = Color(LocalColors.current.text), textAlign = TextAlign.Center,
+                    stringResource(R.string.pick_app),
+                    color = Color(LocalColors.current.text), style = MaterialTheme.typography.titleMedium,
                 )
-            } else {
-                Results(results, state.query, state.visits, drawer, settings, room) { key, content ->
-                    AppCell(key, browse = mode is DrawerMode.Browse, rowAvailable, choose, addTo, onEvent, content)
+            }
+            val search = @Composable { if (drag != null && inDrawer) ToHomeArea(drag) else SearchField(state) { if (state.query.isNotBlank()) results.firstOrNull()?.let { choose(it.key) } } }
+            if (drawer.search == SearchPlace.TOP) search()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (results.isEmpty() && (state.query.isNotBlank() || hidden.isNotEmpty())) {
+                    Text(
+                        stringResource(if (state.query.isBlank()) R.string.all_hidden else R.string.no_results),
+                        Modifier.align(Alignment.Center), color = Color(LocalColors.current.text), textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Results(shown, state.query, state.visits, drawer, settings, room) { key, content ->
+                        val folder = key.folderId
+                        if (folder != null) {
+                            DrawerFolderCell(
+                                folder,
+                                onOpen = {
+                                    folderShown = HomeEvent.OpenFolder(folder, it)
+                                    folderOpen = true
+                                },
+                                onRename = { naming = folder }, onUndo = { onEvent(DrawerFolderEvent.Undo(folder)) }, content,
+                            )
+                        } else {
+                            AppCell(key, browse = mode is DrawerMode.Browse, rowAvailable, grouped, choose, addTo, { filing = it }, onEvent, content)
+                        }
+                    }
                 }
             }
+            if (drawer.search != SearchPlace.TOP) search()
         }
-        if (drawer.search != SearchPlace.TOP) search()
+        folderShown?.let { open -> folders.firstOrNull { it.id == open.id } }?.let { folder ->
+            FolderPanel(
+                folder, drawer.iconSizeDp.coerceAtMost(56), apps,
+                onClose = { folderOpen = false },
+                onLaunch = {
+                    folderShown = null
+                    choose(it)
+                },
+                onTakeOut = { onEvent(DrawerFolderEvent.TakeOut(folder.id, it)) },
+                onAdd = null,
+                onRename = { naming = folder.id },
+                open = folderOpen,
+                origin = folderShown?.from,
+                onClosed = { folderShown = null },
+                inDrawer = true,
+            )
+        }
+        naming?.let { id -> folders.firstOrNull { it.id == id } }?.let { folder ->
+            FolderNameDialog(folder, onDismiss = { naming = null }) {
+                naming = null
+                onEvent(DrawerFolderEvent.Rename(folder.id, it))
+            }
+        }
+        filing?.let { key ->
+            PickFolderDialog(key, onDismiss = { filing = null }) {
+                filing = null
+                onEvent(it)
+            }
+        }
     }
 
     replacing?.let { (slots, key) ->
@@ -317,11 +383,14 @@ private fun Results(
     room: Int,
     cell: @Composable (AppKey, @Composable () -> Unit) -> Unit,
 ) {
+    var area by remember { mutableStateOf(Rect.Zero) }
+    val whole = Modifier.fillMaxSize().onGloballyPositioned { area = it.boundsInRoot() }
     if (drawer.layout == DrawerLayout.GRID) {
         val grid = rememberLazyGridState()
         OnQueryChange(query to visits) { grid.requestScrollToItem(0) }
+        ScrollWhileDragging(grid) { area }
         LazyVerticalGrid(
-            GridCells.Fixed(drawer.columns), Modifier.fillMaxSize(), grid,
+            GridCells.Fixed(drawer.columns), whole, grid,
             verticalArrangement = Arrangement.spacedBy(settings.spaced(4f, 14f).dp),
             contentPadding = PaddingValues(
                 horizontal = ((room - settings.spaced(drawer.columns * (drawer.iconSizeDp + TIGHT_GAP), room.toFloat())) / 2).dp, vertical = 4.dp,
@@ -334,17 +403,20 @@ private fun Results(
     } else {
         val list = rememberLazyListState()
         OnQueryChange(query to visits) { list.requestScrollToItem(0) }
+        ScrollWhileDragging(list) { area }
         // As letras só fazem sentido na ordem alfabética, sem busca.
         val letters = remember(results, query) {
             if (query.isNotBlank()) {
                 emptyList()
             } else {
                 results.mapIndexed { i, app ->
-                    sectionLetter(app.label).takeIf { i == 0 || sectionLetter(results[i - 1].label) != it }
+                    // As pastas vêm antes e não têm letra.
+                    val before = results.getOrNull(i - 1)?.takeIf { it.key.folderId == null }
+                    if (app.key.folderId != null) null else sectionLetter(app.label).takeIf { before == null || sectionLetter(before.label) != it }
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(vertical = 4.dp)) {
+        LazyColumn(whole, list, contentPadding = PaddingValues(vertical = 4.dp)) {
             itemsIndexed(results, key = { _, app -> app.key.listKey() }, contentType = { _, _ -> "app" }) { i, app ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -364,20 +436,22 @@ private fun AppCell(
     key: AppKey,
     browse: Boolean,
     rowAvailable: Boolean,
+    grouped: Boolean,
     choose: (AppKey) -> Unit,
     addTo: (Slots, AppKey) -> Unit,
+    file: (AppKey) -> Unit,
     onEvent: (DrawerEvent) -> Unit,
     content: @Composable () -> Unit,
 ) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val drag = LocalHomeDrag.current
     Box(
-        Modifier.fillMaxWidth().testTag("app").combinedClickable(
+        Modifier.fillMaxWidth().testTag("app").then(if (grouped) Modifier.joinTarget(key) else Modifier).combinedClickable(
             onClick = { choose(key) },
             onLongClick = if (browse) {
                 {
                     menu = true
-                    drag?.arm(key, from = null) { menu = false }
+                    drag?.arm(key, from = null, drawer = grouped) { menu = false }
                 }
             } else {
                 null
@@ -397,6 +471,7 @@ private fun AppCell(
                         add(MenuItem(stringResource(R.string.add_to_row)) { addTo(Slots.ROW, key) })
                         add(MenuItem(stringResource(R.string.add_to_home)) { addTo(Slots.GRID, key) })
                     }
+                    add(MenuItem(stringResource(R.string.put_in_folder)) { file(key) })
                     add(MenuItem(stringResource(R.string.hide_app)) { onEvent(DrawerEvent.Hide(key)) })
                     add(MenuItem(stringResource(R.string.app_info)) { onEvent(DrawerEvent.Info(key)) })
                     add(MenuItem(stringResource(R.string.uninstall), alert = true) { onEvent(DrawerEvent.Uninstall(key)) })

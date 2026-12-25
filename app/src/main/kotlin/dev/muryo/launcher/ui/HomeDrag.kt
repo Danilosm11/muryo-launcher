@@ -1,5 +1,7 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.folderKey
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -53,8 +55,11 @@ import dev.muryo.launcher.settings.folderId
 import dev.muryo.launcher.settings.movedTo
 import kotlin.math.abs
 
-/** App no dedo. [from] é o lugar e [folder] a pasta de onde ele saiu; sem os dois, veio da gaveta. Um [widget] não tem [key]. */
-data class DragItem(val key: AppKey?, val from: SlotRef?, val folder: String? = null, val widget: HomeWidget? = null)
+/**
+ * App no dedo. [from] é o lugar e [folder] a pasta de onde ele saiu; sem os dois, veio da gaveta. Um [widget] não tem [key].
+ * Com [drawer], ainda está na gaveta, e [folder] é uma pasta dela.
+ */
+data class DragItem(val key: AppKey?, val from: SlotRef?, val folder: String? = null, val widget: HomeWidget? = null, val drawer: Boolean = false)
 
 /**
  * Arrastar um app: quem é segurado chama [arm], e a [DragLayer] acompanha o dedo dali em diante.
@@ -70,19 +75,37 @@ class HomeDrag {
     internal val places = mutableStateMapOf<SlotRef, Rect>()
     internal val occupants = HashMap<SlotRef, AppKey?>()
 
+    /** Se o app no dedo ainda está na gaveta. */
+    val inDrawer: Boolean get() = item?.drawer == true
+
+    /** Os apps e pastas da gaveta. Guarda o lugar vivo, que muda quando a lista rola. */
+    internal val cells = HashMap<AppKey, LayoutCoordinates>()
+    internal var exit = Rect.Zero
+
+    /** O que na gaveta receberia o app se ele fosse solto agora. */
+    var onto by mutableStateOf<AppKey?>(null)
+        private set
+
+    private fun under(key: AppKey) = cells[key]?.let { it.isAttached && it.boundsInRoot().contains(finger) } == true
+
+    internal fun aim() {
+        val moving = item?.takeIf { it.drawer }
+        onto = moving?.let { cells.keys.firstOrNull { it != moving.key && (moving.folder == null || it.folderId != moving.folder) && under(it) } }
+    }
+
     /** Se soltar agora junta os dois apps numa pasta. */
     val joining: Boolean get() = joinAt != null
 
     internal var removeArea = Rect.Zero
 
-    val removable: Boolean get() = item?.let { it.from != null || it.folder != null || it.widget != null } == true
+    val removable: Boolean get() = item?.takeIf { !it.drawer }?.let { it.from != null || it.folder != null || it.widget != null } == true
 
     val removing by derivedStateOf { removable && removeArea.contains(finger) }
 
     /** Lugar da tela inicial sob o dedo. */
     val target: SlotRef? by derivedStateOf {
         val at = finger
-        if (item == null || removing) null else places.entries.firstOrNull { it.value.contains(at) }?.key
+        if (item == null || inDrawer || removing) null else places.entries.firstOrNull { it.value.contains(at) }?.key
     }
 
     /** O app ou a pasta sob o dedo que receberia o app: vale em cima do ícone; ao lado dele, os dois trocam de lugar. */
@@ -115,7 +138,8 @@ class HomeDrag {
     private var pointer: PointerId? = null
 
     /** [onStart] é chamado se o dedo andar: é a hora de fechar o menu. */
-    fun arm(key: AppKey, from: SlotRef?, folder: String? = null, onStart: () -> Unit) = arm(DragItem(key, from, folder), onStart)
+    fun arm(key: AppKey, from: SlotRef?, folder: String? = null, drawer: Boolean = false, onStart: () -> Unit) =
+        arm(DragItem(key, from, folder, drawer = drawer), onStart)
 
     fun arm(item: DragItem, onStart: () -> Unit) {
         // O TalkBack também segura, mas sem dedo na tela.
@@ -125,6 +149,7 @@ class HomeDrag {
     fun cancel() {
         armed = null
         item = null
+        onto = null
     }
 
     internal fun onPointer(event: PointerEvent, slop: Float, onStart: (SlotRef?) -> Unit, onEvent: (HomeEvent) -> Unit) {
@@ -143,9 +168,15 @@ class HomeDrag {
                 armed = null
                 item = it.item
                 it.onStart()
-                onStart(it.item.from)
+                if (!it.item.drawer) onStart(it.item.from)
             }
         }
+        if (inDrawer && exit.contains(finger)) {
+            // Dali em diante é como um app vindo da gaveta, que fica também na pasta dele.
+            item = DragItem(item?.key, from = null)
+            onStart(null)
+        }
+        aim()
         val moving = item
         if (moving != null) {
             event.changes.forEach { it.consume() }
@@ -163,6 +194,10 @@ class HomeDrag {
             return landing(moving.widget)?.takeIf { it != moving.widget }?.let { HomeEvent.MoveWidget(it.id, it.at) }
         }
         val key = moving.key ?: return null
+        if (moving.drawer) {
+            onto?.let { return DrawerFolderEvent.Join(key, it) }
+            return moving.folder?.takeIf { !under(folderKey(it)) }?.let { DrawerFolderEvent.TakeOut(it, key) }
+        }
         return when {
             removing && moving.from != null -> HomeEvent.Remove(moving.from)
             removing && moving.folder != null -> HomeEvent.TakeOut(moving.folder, key)

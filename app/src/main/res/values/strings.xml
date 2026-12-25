@@ -157,6 +157,10 @@
     <string name="shortcut_failed">Não foi possível abrir este atalho</string>
     <string name="folder">Pasta</string>
     <string name="name_folder">Toque para dar um nome</string>
+    <string name="put_in_folder">Pôr numa pasta</string>
+    <string name="new_folder">Nova pasta</string>
+    <string name="undo_folder">Desfazer a pasta</string>
+    <string name="drag_to_home">Arraste até aqui para a tela inicial</string>
     <string name="folder_name">Nome da pasta</string>
     <string name="make_folder">Criar pasta</string>
     <string name="take_out">Tirar da pasta</string>
