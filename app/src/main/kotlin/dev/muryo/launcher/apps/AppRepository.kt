@@ -1,0 +1,108 @@
+package dev.muryo.launcher.apps
+
+import android.os.Bundle
+import android.util.Log
+import dev.muryo.launcher.search.AppEntry
+import dev.muryo.launcher.search.sortApps
+import dev.muryo.launcher.settings.AppKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class DockRole { PHONE, BROWSER, CAMERA, GALLERY }
+
+/** O que o launcher precisa do sistema para listar e abrir apps. */
+interface AppSource {
+    fun installed(): List<AppEntry>
+    fun listen(onChange: (packageName: String) -> Unit)
+    fun start(key: AppKey, options: Bundle?)
+    fun showInfo(key: AppKey)
+    fun uninstall(key: AppKey)
+    fun defaultPackage(role: DockRole): String?
+}
+
+private const val TAG = "Muryo"
+
+class AppRepository(
+    private val source: AppSource,
+    private val ownPackage: String,
+    private val usage: UsageStore,
+    private val scope: CoroutineScope,
+) {
+    private val _apps = MutableStateFlow<List<AppEntry>?>(null)
+
+    /** `null` até a primeira leitura. */
+    val apps: StateFlow<List<AppEntry>?> = _apps.asStateFlow()
+
+    private val _changes = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Pacotes instalados, removidos ou atualizados. */
+    val changes: SharedFlow<String> = _changes.asSharedFlow()
+
+    // Várias mudanças seguidas viram uma releitura só.
+    private val reload = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        source.listen { packageName ->
+            _changes.tryEmit(packageName)
+            reload.trySend(Unit)
+        }
+        reload.trySend(Unit)
+        scope.launch(Dispatchers.IO) {
+            for (signal in reload) {
+                try {
+                    _apps.value = sortApps(source.installed().filter { it.key.packageName != ownPackage })
+                } catch (e: RuntimeException) {
+                    // O sistema pode recusar a leitura por um instante, como ao bloquear um perfil: mantém a lista atual.
+                    Log.w(TAG, "Falha ao ler os apps", e)
+                }
+            }
+        }
+    }
+
+    /** Devolve `false` se o app não pôde ser aberto. */
+    fun open(key: AppKey, options: Bundle?): Boolean {
+        if (!attempt("abrir") { source.start(key, options) }) return false
+        scope.launch { usage.markOpened(key, System.currentTimeMillis()) }
+        return true
+    }
+
+    fun showInfo(key: AppKey) {
+        attempt("mostrar informações") { source.showInfo(key) }
+    }
+
+    fun uninstall(key: AppKey) {
+        attempt("desinstalar") { source.uninstall(key) }
+    }
+
+    /** Telefone, navegador, câmera e galeria; `null` onde não houver app. */
+    suspend fun defaultDock(): List<AppKey?> {
+        val installed = apps.filterNotNull().first()
+        return withContext(Dispatchers.IO) {
+            DockRole.entries.map { role ->
+                val packageName = source.defaultPackage(role) ?: return@map null
+                installed.filter { it.key.packageName == packageName }.minByOrNull { it.key.userSerial }?.key
+            }
+        }
+    }
+
+    /** App desativado, suspenso, removido ou de perfil bloqueado: cada caso lança uma exceção diferente. */
+    private fun attempt(what: String, action: () -> Unit): Boolean = try {
+        action()
+        true
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "Falha ao $what", e)
+        false
+    }
+}
