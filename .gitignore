@@ -1,0 +1,6 @@
+.superpowers/
+local.properties
+build/
+.gradle/
+.kotlin/
+.idea/
