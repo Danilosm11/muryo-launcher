@@ -3,6 +3,8 @@ package dev.muryo.launcher.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -139,6 +141,22 @@ class HomeScreenTest {
         show()
         rule.onRoot().performTouchInput { swipeUp() }
         assertEquals(listOf<HomeEvent>(HomeEvent.OpenDrawer), events)
+    }
+
+    @Test
+    fun relogioEscuroEmWallpaperClaro() {
+        assertEquals(Color.White, wallpaperInk(darkText = false).color)
+        assertTrue(wallpaperInk(darkText = true).color.luminance() < 0.05f)
+    }
+
+    @Test
+    fun iconesDasBarrasSeguemOQueEstaAtras() {
+        val dark = 0xFF14161B.toInt()
+        val light = 0xFFEFF1F5.toInt()
+        // Gaveta fechada: vale o wallpaper. Aberta: vale o fundo do tema.
+        assertTrue(darkBarIcons(drawerOpen = false, wallpaperDarkText = true, background = dark))
+        assertTrue(!darkBarIcons(drawerOpen = true, wallpaperDarkText = true, background = dark))
+        assertTrue(darkBarIcons(drawerOpen = true, wallpaperDarkText = false, background = light))
     }
 
     @Test

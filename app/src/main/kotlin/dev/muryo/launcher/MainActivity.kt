@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.muryo.launcher.search.SearchIndex
@@ -23,6 +25,7 @@ import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.settings.firstFree
 import dev.muryo.launcher.settings.move
 import dev.muryo.launcher.settings.put
@@ -35,7 +38,11 @@ import dev.muryo.launcher.ui.HomeEvent
 import dev.muryo.launcher.ui.HomeScreen
 import dev.muryo.launcher.ui.LocalIconLoader
 import dev.muryo.launcher.ui.LocalIconVersion
+import dev.muryo.launcher.ui.LocalWallpaperInk
 import dev.muryo.launcher.ui.MuryoTheme
+import dev.muryo.launcher.ui.darkBarIcons
+import dev.muryo.launcher.ui.wallpaperInk
+import dev.muryo.launcher.ui.wallpaperPrefersDarkText
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -46,6 +53,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Sem isso, o sistema pinta uma faixa atrás dos três botões.
+        window.isNavigationBarContrastEnforced = false
         lifecycleScope.launch { fillDockOnFirstRun() }
         setContent { Root() }
     }
@@ -85,7 +94,19 @@ class MainActivity : ComponentActivity() {
 
         // Na tela inicial, voltar não faz nada.
         BackHandler {}
-        CompositionLocalProvider(LocalIconLoader provides app.iconLoader, LocalIconVersion provides iconVersion) {
+        val darkText by wallpaperPrefersDarkText(this)
+        val darkIcons = darkBarIcons(drawer.open, darkText, settings.activeTheme.colors.background)
+        LaunchedEffect(darkIcons) {
+            WindowCompat.getInsetsController(window, window.decorView).run {
+                isAppearanceLightStatusBars = darkIcons
+                isAppearanceLightNavigationBars = darkIcons
+            }
+        }
+        CompositionLocalProvider(
+            LocalIconLoader provides app.iconLoader,
+            LocalIconVersion provides iconVersion,
+            LocalWallpaperInk provides wallpaperInk(darkText),
+        ) {
             MuryoTheme(settings, null, null) {
                 val height = remember { intArrayOf(1) }
                 Box(Modifier.fillMaxSize().onSizeChanged { height[0] = it.height.coerceAtLeast(1) }) {

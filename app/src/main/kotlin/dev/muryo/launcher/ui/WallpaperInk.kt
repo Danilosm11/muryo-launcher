@@ -1,0 +1,54 @@
+package dev.muryo.launcher.ui
+
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import dev.muryo.launcher.theme.contrast
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
+
+/** Cor e sombra do texto que fica direto sobre o wallpaper. */
+data class WallpaperInk(val color: Color, val shadow: Shadow)
+
+fun wallpaperInk(darkText: Boolean): WallpaperInk =
+    if (darkText) {
+        WallpaperInk(Color(0xFF16181D), Shadow(Color.White.copy(alpha = 0.5f), Offset.Zero, 6f))
+    } else {
+        WallpaperInk(Color.White, Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 8f))
+    }
+
+val LocalWallpaperInk = staticCompositionLocalOf { wallpaperInk(darkText = false) }
+
+/** Se os ícones das barras do sistema devem ser escuros. */
+fun darkBarIcons(drawerOpen: Boolean, wallpaperDarkText: Boolean, background: Int): Boolean =
+    if (drawerOpen) contrast(background, BLACK) > contrast(background, WHITE) else wallpaperDarkText
+
+private const val BLACK = 0xFF000000.toInt()
+private const val WHITE = 0xFFFFFFFF.toInt()
+
+/** O sistema diz se o wallpaper é claro o bastante para texto escuro. */
+@Composable
+fun wallpaperPrefersDarkText(context: Context): State<Boolean> = produceState(false) {
+    val manager = WallpaperManager.getInstance(context)
+    fun WallpaperColors?.darkText() = this != null && colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0
+    val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
+        if (which and WallpaperManager.FLAG_SYSTEM != 0) value = colors.darkText()
+    }
+    manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+    try {
+        value = withContext(Dispatchers.IO) { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.darkText()
+        awaitCancellation()
+    } finally {
+        manager.removeOnColorsChangedListener(listener)
+    }
+}

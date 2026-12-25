@@ -38,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -77,9 +76,6 @@ sealed interface HomeEvent {
 
 private val SWIPE_DISTANCE = 64.dp
 private const val SWIPE_VELOCITY = 700f
-
-/** Sombra leve para ler texto sobre qualquer wallpaper. */
-private val WallpaperShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 8f)
 
 /**
  * [onDrag] recebe cada movimento vertical, para a gaveta acompanhar o dedo;
@@ -215,8 +211,8 @@ private fun Slot(
             Text(
                 app?.label.orEmpty(),
                 Modifier.padding(top = 4.dp),
-                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelMedium.copy(shadow = WallpaperShadow),
+                color = LocalWallpaperInk.current.color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium.copy(shadow = LocalWallpaperInk.current.shadow),
             )
         }
         ItemMenu(
@@ -257,14 +253,14 @@ private fun Clock() {
     Column(Modifier.testTag("relogio").padding(horizontal = 4.dp)) {
         Text(
             now.format(DateTimeFormatter.ofPattern(pattern)),
-            color = Color.White, fontSize = 60.sp, lineHeight = 66.sp, fontWeight = FontWeight.Light,
+            color = LocalWallpaperInk.current.color, fontSize = 60.sp, lineHeight = 66.sp, fontWeight = FontWeight.Light,
             fontFamily = LocalClockFont.current, maxLines = 1,
-            style = MaterialTheme.typography.displayLarge.copy(shadow = WallpaperShadow),
+            style = MaterialTheme.typography.displayLarge.copy(shadow = LocalWallpaperInk.current.shadow),
         )
         Text(
             now.format(dateFormat),
-            color = Color.White, fontFamily = LocalClockFont.current, maxLines = 1,
-            style = MaterialTheme.typography.titleMedium.copy(shadow = WallpaperShadow),
+            color = LocalWallpaperInk.current.color, fontFamily = LocalClockFont.current, maxLines = 1,
+            style = MaterialTheme.typography.titleMedium.copy(shadow = LocalWallpaperInk.current.shadow),
         )
     }
 }

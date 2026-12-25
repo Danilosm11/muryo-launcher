@@ -4,8 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -15,6 +15,13 @@ import android.os.UserManager
 import android.provider.MediaStore
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
+
+data class Candidate(val packageName: String, val isSystem: Boolean)
+
+/** [resolved] é "android" quando o sistema perguntaria qual app usar: não há um padrão definido. */
+fun chooseDefault(resolved: String?, candidates: List<Candidate>): String? =
+    resolved?.takeIf { it != "android" }
+        ?: (candidates.firstOrNull { it.isSystem } ?: candidates.firstOrNull())?.packageName
 
 class SystemAppSource(private val context: Context) : AppSource {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
@@ -62,9 +69,12 @@ class SystemAppSource(private val context: Context) : AppSource {
             DockRole.CAMERA -> Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
             DockRole.GALLERY -> Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY)
         }
-        val found = context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)
-        // "android" é a tela que pergunta qual app usar: não há um padrão definido.
-        return found?.activityInfo?.packageName?.takeIf { it != "android" }
+        val packages = context.packageManager
+        val candidates = packages.queryIntentActivities(intent, 0).map {
+            val flags = it.activityInfo.applicationInfo.flags
+            Candidate(it.activityInfo.packageName, isSystem = flags and ApplicationInfo.FLAG_SYSTEM != 0)
+        }
+        return chooseDefault(packages.resolveActivity(intent, 0)?.activityInfo?.packageName, candidates)
     }
 
     private fun AppKey.component() = ComponentName(packageName, activity)
