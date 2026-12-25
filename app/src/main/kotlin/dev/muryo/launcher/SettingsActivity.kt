@@ -60,6 +60,7 @@ import androidx.lifecycle.lifecycleScope
 import dev.muryo.launcher.apps.BadgeService
 import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.icons.IconPackInfo
+import dev.muryo.launcher.settings.ImportedFont
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.settings.addFont
@@ -315,8 +316,16 @@ class SettingsActivity : ComponentActivity() {
             when {
                 read == null -> toastLater(R.string.file_failed)
                 found == null -> toastLater(R.string.import_settings_invalid)
-                app.settingsStore.update { found.copy(knownWallpaper = it.knownWallpaper) } -> toastLater(R.string.import_settings_done)
-                else -> toastLater(R.string.save_failed)
+                else -> {
+                    var old = emptyList<ImportedFont>()
+                    val saved = app.settingsStore.update {
+                        old = it.fonts
+                        found.copy(knownWallpaper = it.knownWallpaper)
+                    }
+                    // Só ficam as fontes das opções que valeram.
+                    (if (saved) old else found.fonts).forEach { app.fonts.delete(it.id) }
+                    toastLater(if (saved) R.string.import_settings_done else R.string.save_failed)
+                }
             }
         }
     }

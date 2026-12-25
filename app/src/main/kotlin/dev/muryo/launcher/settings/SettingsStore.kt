@@ -48,10 +48,24 @@ internal fun <T> Flow<T>.orWhileUnreadable(default: T): Flow<T> = retryWhen { ca
     true
 }
 
-class SettingsStore(file: File, scope: CoroutineScope) {
+class SettingsStore(private val file: File, scope: CoroutineScope) {
+    /** Cópia das opções que não deu para ler. */
+    private val unreadable = File(file.path + ".bak")
+
+    /** Se as opções já se perderam uma vez: as fontes delas não podem ser tratadas como sobra. */
+    val lostOnce: Boolean get() = unreadable.exists()
+
     private val store = DataStoreFactory.create(
         serializer = JsonSerializer(MuryoSettings.serializer(), MuryoSettings()),
-        corruptionHandler = ReplaceFileCorruptionHandler { MuryoSettings() },
+        corruptionHandler = ReplaceFileCorruptionHandler {
+            Log.w("Muryo", "Opções ilegíveis", it)
+            try {
+                file.copyTo(unreadable, overwrite = true)
+            } catch (e: IOException) {
+                Log.w("Muryo", "Cópia não feita", e)
+            }
+            MuryoSettings()
+        },
         scope = scope,
         produceFile = { file },
     )

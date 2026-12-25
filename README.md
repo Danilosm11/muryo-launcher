@@ -13,7 +13,7 @@ scripts/gera-apk.sh
 adb install -r app/build/outputs/apk/release/muryo-launcher-0.6-release.apk
 ```
 
-O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada na primeira vez.
+O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
 Guarde uma cópia dessa pasta: sem ela, não dá para atualizar o app sem desinstalar.
 
 O número no nome do arquivo é a versão, definida no começo de `app/build.gradle.kts`.

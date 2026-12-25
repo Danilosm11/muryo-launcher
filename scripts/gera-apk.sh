@@ -10,6 +10,12 @@ old=(--ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pa
 new=(--ks "$keys/muryo.p12" --ks-key-alias muryo --ks-pass "file:$keys/senha")
 
 if [[ ! -f "$keys/muryo.p12" ]]; then
+    if [[ "${1:-}" != --nova-chave ]]; then
+        echo "Não achei a chave em $keys." >&2
+        echo "Traga de volta a cópia dela: um APK com outra chave não atualiza o app já instalado." >&2
+        echo "Para começar do zero, use: scripts/gera-apk.sh --nova-chave" >&2
+        exit 1
+    fi
     mkdir -p -m 700 "$keys"
     (umask 077 && head -c 24 /dev/urandom | base64 | tr -d '\n' > "$keys/senha")
     keytool -genkeypair -storetype PKCS12 -keystore "$keys/muryo.p12" -storepass:file "$keys/senha" \
@@ -18,6 +24,7 @@ if [[ ! -f "$keys/muryo.p12" ]]; then
 fi
 [[ -f "$keys/linhagem" ]] || "$signer" rotate --out "$keys/linhagem" --old-signer "${old[@]}" --new-signer "${new[@]}"
 
+[[ "${1:-}" == --nova-chave ]] && shift
 ./gradlew :app:assembleRelease "$@"
 version="$(sed -n 's/^val appVersion = "\(.*\)"/\1/p' app/build.gradle.kts)"
 apk="app/build/outputs/apk/release/muryo-launcher-$version-release.apk"

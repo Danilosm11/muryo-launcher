@@ -68,7 +68,7 @@ class MuryoApp : Application() {
             // Só com a lista lida de verdade: sem ela, toda fonte pareceria sobra.
             val saved = settingsStore.read() ?: return@launch
             val ids = saved.fonts.mapTo(HashSet()) { it.id }
-            fonts.keepOnly(ids, before = started)
+            if (!settingsStore.lostOnce) fonts.keepOnly(ids, before = started)
             // As fontes não vão para o backup na nuvem: depois de restaurar, só os nomes voltam.
             val lost = fonts.missing(ids)
             if (lost.isNotEmpty()) settingsStore.update { lost.fold(it) { all, id -> all.deleteFont(id) } }
