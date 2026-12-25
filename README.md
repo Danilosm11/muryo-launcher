@@ -4,6 +4,10 @@ Launcher para Android 14 ou mais novo, feito para responder rápido no Galaxy A1
 organização da tela, temas `.ron` do COSMIC, cores e bordas, icon packs, fontes e o app que escolhe o wallpaper.
 Não usa internet.
 
+## Baixar
+
+O APK pronto está em [Releases](https://github.com/Danilosm11/muryo-launcher/releases/latest).
+
 ## Gerar e instalar
 
 Precisa do JDK 17 ou mais novo e do Android SDK.
@@ -33,6 +37,7 @@ O número no nome do arquivo é a versão, definida no começo de `app/build.gra
 - Pare um app em cima de outro por um instante para juntar os dois numa pasta; solte logo para trocar de lugar.
 - Leve um app até a beirada da tela para passar de página. Cabem cinco.
 - Segure um espaço vazio e toque em "Adicionar widget"; segure o widget para mover, mudar o tamanho ou remover.
+- Em Configurações, Ícones, escolha o formato dos ícones e a luz ou sombra atrás das letras.
 - Segure um app na gaveta para escondê-lo. Para mostrar de novo: Configurações, Gaveta.
 - Em Configurações, "Exportar opções" guarda tudo num arquivo, menos os widgets.
 - Deslize para cima para abrir a gaveta; toque na busca para já digitar.
