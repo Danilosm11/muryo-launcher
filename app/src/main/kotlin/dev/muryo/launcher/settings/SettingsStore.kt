@@ -19,7 +19,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-private val json = Json {
+internal val json = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
 }

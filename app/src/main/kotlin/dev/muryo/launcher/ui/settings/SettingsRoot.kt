@@ -39,8 +39,11 @@ fun SettingsRoot(
     onUpdate: SettingsUpdate,
     onSection: (Section) -> Unit,
     onMakeDefault: (() -> Unit)? = null,
+    onExport: () -> Unit = {},
+    onImport: () -> Unit = {},
 ) {
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmImport by remember { mutableStateOf(false) }
 
     if (onMakeDefault != null) ActionRow(stringResource(R.string.make_default), onClick = onMakeDefault)
     for (section in Section.entries) ActionRow(stringResource(section.title)) { onSection(section) }
@@ -53,6 +56,20 @@ fun SettingsRoot(
         }
     }
 
+    Heading(stringResource(R.string.settings_file))
+    ActionRow(stringResource(R.string.export_settings), onClick = onExport)
+    ActionRow(stringResource(R.string.import_settings)) { confirmImport = true }
+    if (confirmImport) {
+        ThemedDialog(
+            title = null,
+            confirm = stringResource(R.string.choose_file),
+            onConfirm = {
+                confirmImport = false
+                onImport()
+            },
+            onDismiss = { confirmImport = false },
+        ) { Text(stringResource(R.string.import_settings_text)) }
+    }
     ActionRow(stringResource(R.string.reset), alert = true) { confirmReset = true }
     if (confirmReset) {
         ThemedDialog(

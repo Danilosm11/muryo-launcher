@@ -134,4 +134,13 @@
     <string name="already_in_home">Este app já está na tela inicial</string>
     <string name="slot_up">Mover para cima</string>
     <string name="slot_down">Mover para baixo</string>
+    <string name="settings_file">Suas opções</string>
+    <string name="export_settings">Exportar opções</string>
+    <string name="import_settings">Importar opções</string>
+    <string name="choose_file">Escolher arquivo</string>
+    <string name="import_settings_text">As opções do arquivo entram no lugar das atuais, com temas, fontes e apps da tela inicial.</string>
+    <string name="import_settings_invalid">Este arquivo não é de opções do Muryo</string>
+    <string name="import_settings_done">Opções importadas</string>
+    <string name="export_done">Opções exportadas</string>
+    <string name="export_failed">Não foi possível exportar as opções</string>
 </resources>

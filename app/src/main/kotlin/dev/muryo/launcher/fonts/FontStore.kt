@@ -73,7 +73,7 @@ class FontStore(private val dir: File) {
         withContext(Dispatchers.IO) { fileFor(id)?.delete() }
     }
 
-    private fun fileFor(id: String): File? = File(dir, id).takeIf { File(id).name == id && it.isFile }
+    internal fun fileFor(id: String): File? = File(dir, id).takeIf { File(id).name == id && it.isFile }
 
     private fun copyLimited(input: InputStream, file: File): Boolean {
         val buffer = ByteArray(64 * 1024)

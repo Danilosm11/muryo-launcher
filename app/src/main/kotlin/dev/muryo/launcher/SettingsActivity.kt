@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.background
@@ -61,6 +62,8 @@ import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.settings.addFont
 import dev.muryo.launcher.settings.deleteFont
+import dev.muryo.launcher.settings.readSettings
+import dev.muryo.launcher.settings.writeSettings
 import dev.muryo.launcher.theme.ImportResult
 import dev.muryo.launcher.theme.MAX_THEME_BYTES
 import dev.muryo.launcher.theme.importCosmicTheme
@@ -83,6 +86,7 @@ import dev.muryo.launcher.wallpaper.WallpaperPicker
 import dev.muryo.launcher.wallpaper.WallpaperPickers
 import java.io.IOException
 import java.io.InputStream
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,6 +110,8 @@ class SettingsActivity : ComponentActivity() {
         if (!isDefault && SystemClock.elapsedRealtime() - askedAt < INSTANT_MS) startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
     }
     private val pickTheme = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::readTheme) }
+    private val pickSettings = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::importSettings) }
+    private val saveSettings = registerForActivityResult(CreateDocument("application/zip")) { uri -> uri?.let(::exportSettings) }
     private val pickFont = registerForActivityResult(OpenDocument()) { uri -> uri?.let(::readFont) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -183,6 +189,8 @@ class SettingsActivity : ComponentActivity() {
                         settings, update,
                         onSection = onSection,
                         onMakeDefault = if (isDefault) null else ::makeDefault,
+                        onExport = { choose(saveSettings, "muryo-opcoes-${LocalDate.now()}.zip") },
+                        onImport = { choose(pickSettings) },
                     )
                     Section.HOME -> HomeSection(settings, update)
                     Section.DRAWER -> DrawerSection(settings, update)
@@ -232,8 +240,10 @@ class SettingsActivity : ComponentActivity() {
         askRole.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
     }
 
-    private fun choose(picker: ActivityResultLauncher<Array<String>>) = try {
-        picker.launch(arrayOf("*/*"))
+    private fun choose(picker: ActivityResultLauncher<Array<String>>) = choose(picker, arrayOf("*/*"))
+
+    private fun <T> choose(picker: ActivityResultLauncher<T>, input: T) = try {
+        picker.launch(input)
     } catch (e: ActivityNotFoundException) {
         Log.w("Muryo", "Sem app de arquivos", e)
         toast(R.string.no_file_app)
@@ -256,6 +266,40 @@ class SettingsActivity : ComponentActivity() {
                 read == null -> toastLater(R.string.font_failed)
                 font == null -> toastLater(R.string.font_invalid)
                 else -> app.updateSettings { it.addFont(font) }
+            }
+        }
+    }
+
+    private fun exportSettings(uri: Uri) {
+        app.scope.launch {
+            val saved = app.settingsStore.read()
+            val done = saved != null && withContext(Dispatchers.IO) {
+                try {
+                    // "wt" apaga o que havia: por cima de um arquivo maior, sobraria o fim dele.
+                    contentResolver.openOutputStream(uri, "wt")?.use { writeSettings(saved, app.fonts, it) } != null
+                } catch (e: IOException) {
+                    Log.w("Muryo", "Opções não exportadas", e)
+                    false
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RuntimeException) {
+                    Log.w("Muryo", "O app de arquivos falhou", e)
+                    false
+                }
+            }
+            toastLater(if (done) R.string.export_done else R.string.export_failed)
+        }
+    }
+
+    private fun importSettings(uri: Uri) {
+        app.scope.launch {
+            val read = read(uri) { listOfNotNull(readSettings(it, app.fonts)) }
+            val found = read?.firstOrNull()
+            when {
+                read == null -> toastLater(R.string.file_failed)
+                found == null -> toastLater(R.string.import_settings_invalid)
+                app.settingsStore.update { found.copy(knownWallpaper = it.knownWallpaper) } -> toastLater(R.string.import_settings_done)
+                else -> toastLater(R.string.save_failed)
             }
         }
     }
