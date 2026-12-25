@@ -1,0 +1,181 @@
+package dev.muryo.launcher.icons
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.createBitmap
+import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.theme.blue
+import dev.muryo.launcher.theme.green
+import dev.muryo.launcher.theme.red
+import java.time.LocalDate
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+enum class IconRecipe { PACK, PACK_TINTED, ORIGINAL, ORIGINAL_ON_SURFACE, MONOCHROME_ON_SURFACE, TONED_ON_SURFACE }
+
+fun iconRecipe(packSelected: Boolean, inPack: Boolean, tint: Boolean, hasMonochrome: Boolean): IconRecipe = when {
+    inPack && tint -> IconRecipe.PACK_TINTED
+    inPack -> IconRecipe.PACK
+    tint && hasMonochrome -> IconRecipe.MONOCHROME_ON_SURFACE
+    tint -> IconRecipe.TONED_ON_SURFACE
+    packSelected -> IconRecipe.ORIGINAL_ON_SURFACE
+    else -> IconRecipe.ORIGINAL
+}
+
+data class IconStyle(
+    val pack: String?,
+    val tint: Boolean,
+    val accent: Int,
+    val surface: Int,
+    val cornerDp: Float,
+    val sizePx: Int,
+)
+
+private const val CACHE_BYTES = 24 * 1024 * 1024
+
+/** Tamanho do ícone original dentro do fundo na cor do tema. */
+private const val INNER_SCALE = 0.72f
+
+/** Ícones adaptáveis são desenhados maiores que a área visível: 108 dp para 72 dp. */
+private const val ADAPTIVE_SCALE = 1.5f
+
+/** Luz mínima ao pintar em tons, para partes pretas não sumirem no fundo. */
+private const val TONE_FLOOR = 0.35f
+
+class IconLoader(
+    private val packs: PackSource,
+    private val icons: AppIcons,
+    private val density: Float,
+    private val dayOfMonth: () -> Int = { LocalDate.now().dayOfMonth },
+) {
+    // O estilo faz parte da chave: uma leitura atrasada de outro pack nunca aparece no lugar errado.
+    private data class CacheKey(val app: AppKey, val style: IconStyle, val day: Int)
+
+    private val cache = object : LruCache<CacheKey, ImageBitmap>(CACHE_BYTES) {
+        override fun sizeOf(key: CacheKey, value: ImageBitmap) = value.width * value.height * 4
+    }
+
+    private class LoadedPack(val packageName: String, val filter: AppFilter?)
+
+    @Volatile private var loadedPack: LoadedPack? = null
+    private val worker = Dispatchers.Default.limitedParallelism(4)
+
+    fun cached(key: AppKey, style: IconStyle): ImageBitmap? = cache.get(CacheKey(key, style, dayOfMonth()))
+
+    suspend fun load(key: AppKey, style: IconStyle): ImageBitmap {
+        val day = dayOfMonth()
+        val cacheKey = CacheKey(key, style, day)
+        cache.get(cacheKey)?.let { return it }
+        return withContext(worker) {
+            val filter = style.pack?.let { filterFor(it) }
+            val fromPack = filter?.nameFor(key, day)?.let { packs.drawable(style.pack, it) }
+            val bitmap = icons.badge(key, render(key, style, packSelected = filter != null, fromPack))
+            bitmap.asImageBitmap().also { cache.put(cacheKey, it) }
+        }
+    }
+
+    /** Esquece os ícones de um app ou de um pack que mudou. */
+    fun invalidate(packageName: String) {
+        if (loadedPack?.packageName == packageName) loadedPack = null
+        cache.snapshot().keys
+            .filter { it.app.packageName == packageName || it.style.pack == packageName }
+            .forEach { cache.remove(it) }
+    }
+
+    private suspend fun filterFor(packageName: String): AppFilter? {
+        loadedPack?.let { if (it.packageName == packageName) return it.filter }
+        // Sem trava durante a leitura de outro pack: a escolha mais nova não espera a antiga.
+        val lock = synchronized(locks) { locks.getOrPut(packageName) { Mutex() } }
+        return lock.withLock {
+            loadedPack?.let { if (it.packageName == packageName) return it.filter }
+            packs.load(packageName).also { loadedPack = LoadedPack(packageName, it) }
+        }
+    }
+
+    private val locks = HashMap<String, Mutex>()
+
+    private fun AppFilter.nameFor(key: AppKey, day: Int): String? {
+        val component = "${key.packageName}/${key.activity}"
+        return calendars[component]?.let { it + day } ?: icons[component]
+    }
+
+    private fun render(key: AppKey, style: IconStyle, packSelected: Boolean, fromPack: Drawable?): Bitmap {
+        val size = style.sizePx
+        val bitmap = createBitmap(size, size)
+        val canvas = Canvas(bitmap)
+        val original = if (fromPack == null) icons.original(key) else null
+        val monochrome = (original as? AdaptiveIconDrawable)?.monochrome
+        when (iconRecipe(packSelected, fromPack != null, style.tint, monochrome != null)) {
+            IconRecipe.PACK -> fromPack!!.drawCentered(canvas, size, 1f)
+            IconRecipe.PACK_TINTED -> {
+                val adaptive = fromPack as? AdaptiveIconDrawable
+                val layer = adaptive?.let { it.monochrome ?: it.foreground }
+                if (layer != null) {
+                    layer.drawTinted(canvas, size, ADAPTIVE_SCALE, style.accent)
+                } else {
+                    fromPack!!.drawTinted(canvas, size, 1f, style.accent)
+                }
+            }
+            IconRecipe.ORIGINAL -> original!!.drawCentered(canvas, size, 1f)
+            IconRecipe.ORIGINAL_ON_SURFACE -> {
+                canvas.drawSurface(style)
+                original!!.drawCentered(canvas, size, INNER_SCALE)
+            }
+            IconRecipe.MONOCHROME_ON_SURFACE -> {
+                canvas.drawSurface(style)
+                monochrome!!.drawTinted(canvas, size, ADAPTIVE_SCALE, style.accent)
+            }
+            IconRecipe.TONED_ON_SURFACE -> {
+                canvas.drawSurface(style)
+                val plain = createBitmap(size, size)
+                original!!.drawCentered(Canvas(plain), size, INNER_SCALE)
+                canvas.drawBitmap(plain, 0f, 0f, Paint().apply { colorFilter = tones(style.accent) })
+            }
+        }
+        return bitmap
+    }
+
+    private fun Canvas.drawSurface(style: IconStyle) {
+        val size = style.sizePx.toFloat()
+        val corner = (style.cornerDp * density).coerceAtMost(size / 2)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = style.surface }
+        drawRoundRect(0f, 0f, size, size, corner, corner, paint)
+    }
+
+    private fun Drawable.drawCentered(canvas: Canvas, size: Int, scale: Float) {
+        val side = (size * scale).roundToInt()
+        val start = (size - side) / 2
+        setBounds(start, start, start + side, start + side)
+        draw(canvas)
+    }
+
+    private fun Drawable.drawTinted(canvas: Canvas, size: Int, scale: Float, color: Int) {
+        val own = mutate()
+        own.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+        own.drawCentered(canvas, size, scale)
+    }
+
+    /** Claro vira a cor pura; escuro vira a mesma cor mais fechada. */
+    private fun tones(color: Int): ColorMatrixColorFilter {
+        val range = 1 - TONE_FLOOR
+        fun row(channel: Int): List<Float> {
+            val c = channel / 255f
+            return listOf(0.2126f * range * c, 0.7152f * range * c, 0.0722f * range * c, 0f, TONE_FLOOR * channel)
+        }
+        val matrix = row(red(color)) + row(green(color)) + row(blue(color)) + listOf(0f, 0f, 0f, 1f, 0f)
+        return ColorMatrixColorFilter(ColorMatrix(matrix.toFloatArray()))
+    }
+}

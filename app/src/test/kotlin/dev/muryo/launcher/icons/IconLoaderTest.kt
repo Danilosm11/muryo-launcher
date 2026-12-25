@@ -1,0 +1,130 @@
+package dev.muryo.launcher.icons
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import dev.muryo.launcher.settings.AppKey
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class IconLoaderTest {
+    private val app = AppKey("com.a", "com.a.Main", 0)
+    private val accent = 0xFF89B4FA.toInt()
+    private val surface = 0xFF313244.toInt()
+    private val style = IconStyle(pack = null, tint = false, accent = accent, surface = surface, cornerDp = 0f, sizePx = 96)
+
+    private class FakePacks(private val drawables: Map<String, Drawable>) : PackSource {
+        val gate = mutableMapOf<String, CompletableDeferred<Unit>>()
+        var calendar = false
+        override suspend fun installed() = emptyList<IconPackInfo>()
+        override suspend fun load(packageName: String): AppFilter? {
+            gate[packageName]?.await()
+            val name = "$packageName/icone"
+            return when {
+                calendar -> AppFilter(emptyMap(), mapOf("com.a/com.a.Main" to "$packageName/dia_"))
+                drawables.keys.any { it.startsWith("$packageName/") } -> AppFilter(mapOf("com.a/com.a.Main" to name), emptyMap())
+                else -> null
+            }
+        }
+        override fun drawable(packageName: String, name: String) = drawables[name]
+    }
+
+    private fun icons(original: Drawable) = object : AppIcons {
+        override fun original(key: AppKey) = original
+        override fun badge(key: AppKey, bitmap: Bitmap) = bitmap
+    }
+
+    private fun loader(packs: PackSource = FakePacks(emptyMap()), original: Drawable = ColorDrawable(Color.GREEN), day: () -> Int = { 7 }) =
+        IconLoader(packs, icons(original), density = 1f, dayOfMonth = day)
+
+    private fun ImageBitmap.at(x: Int, y: Int) = asAndroidBitmap().getPixel(x, y)
+
+    @Test
+    fun usaOIconeDoPackEGuardaNoCache() = runBlocking {
+        val loader = loader(FakePacks(mapOf("p/icone" to ColorDrawable(Color.RED))))
+        val s = style.copy(pack = "p")
+        assertNull(loader.cached(app, s))
+        val icon = loader.load(app, s)
+        assertEquals(Color.RED, icon.at(48, 48))
+        assertEquals(96, icon.width)
+        assertEquals(icon, loader.cached(app, s))
+        loader.invalidate("p")
+        assertNull(loader.cached(app, s))
+    }
+
+    @Test
+    fun calendarioUsaODia() = runBlocking {
+        val packs = FakePacks(mapOf("p/dia_7" to ColorDrawable(Color.RED), "p/dia_8" to ColorDrawable(Color.BLUE)))
+        packs.calendar = true
+        var today = 7
+        val loader = loader(packs) { today }
+        assertEquals(Color.RED, loader.load(app, style.copy(pack = "p")).at(48, 48))
+        today = 8
+        assertNull(loader.cached(app, style.copy(pack = "p")))
+        assertEquals(Color.BLUE, loader.load(app, style.copy(pack = "p")).at(48, 48))
+    }
+
+    @Test
+    fun foraDoPackFicaSobreASuperficie() = runBlocking {
+        val packs = FakePacks(mapOf("p/outro" to ColorDrawable(Color.RED)))
+        val icon = loader(packs).load(app, style.copy(pack = "p"))
+        assertEquals(surface, icon.at(2, 48))
+        assertEquals(Color.GREEN, icon.at(48, 48))
+    }
+
+    @Test
+    fun pintarEmTonsNaoViraMancha() = runBlocking {
+        val half = LayerDrawable(arrayOf(ColorDrawable(Color.BLACK), ColorDrawable(Color.WHITE))).apply {
+            setLayerInset(1, 48, 0, 0, 0)
+        }
+        val icon = loader(original = half).load(app, style.copy(tint = true))
+        assertEquals(accent, icon.at(70, 48))
+        assertTrue("duas metades iguais", icon.at(26, 48) != icon.at(70, 48))
+        assertTrue("some no fundo", icon.at(26, 48) != surface)
+    }
+
+    @Test
+    fun packAdaptavelPintadoUsaSoAFrente() = runBlocking {
+        val front = LayerDrawable(arrayOf(ColorDrawable(Color.TRANSPARENT), ColorDrawable(Color.WHITE))).apply {
+            setLayerInset(1, 60, 60, 60, 60)
+        }
+        val adaptive = AdaptiveIconDrawable(ColorDrawable(Color.BLACK), front)
+        val icon = loader(FakePacks(mapOf("p/icone" to adaptive))).load(app, style.copy(pack = "p", tint = true))
+        assertEquals(accent, icon.at(48, 48))
+        assertEquals(0, Color.alpha(icon.at(8, 48)))
+    }
+
+    @Test
+    fun trocaRapidaValeAUltima() = runBlocking {
+        val packs = FakePacks(mapOf("a/icone" to ColorDrawable(Color.RED), "b/icone" to ColorDrawable(Color.BLUE)))
+        packs.gate["a"] = CompletableDeferred()
+        val loader = loader(packs)
+        val slow = async { loader.load(app, style.copy(pack = "a")) }
+        assertEquals(Color.BLUE, loader.load(app, style.copy(pack = "b")).at(48, 48))
+        packs.gate.getValue("a").complete(Unit)
+        slow.await()
+        assertEquals(Color.BLUE, loader.cached(app, style.copy(pack = "b"))!!.at(48, 48))
+    }
+
+    @Test
+    fun packRemovidoUsaOriginal() = runBlocking {
+        assertNotNull(loader().load(app, style.copy(pack = "sumiu")))
+        assertEquals(Color.GREEN, loader().load(app, style.copy(pack = "sumiu")).at(48, 48))
+    }
+}
