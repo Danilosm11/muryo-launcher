@@ -23,11 +23,16 @@ O trecho `search.keyToFrame` (da letra ao quadro) e o `search.filter` aparecem e
 
 # Motorola Edge 60 Neo
 
-Nada foi medido neste aparelho. As adaptações partem da ficha técnica (Dimensity 7400, 8 ou 12 GB de memória,
-tela de 1200 × 2670 a 120 Hz, Android 15) e de testes no computador com esse tamanho de tela:
+Dimensity 7400, 12 GB de memória, Android 16, 1200 × 2670 a 450 dpi, 120 Hz, navegação por gestos, letra do sistema em 115%.
+Versão 0.2 (`release`), medida pelo cabo em 2026-12-25, sem ser o launcher padrão.
 
-- a gaveta pede a taxa de atualização mais alta enquanto se move ou rola; a 120 Hz, cada quadro tem 8,3 ms;
-- a memória guardada para ícones vai de 32 a 64 MB, conforme o que o aparelho oferece a cada app;
-- a tela inicial e as configurações são conferidas em 436 × 970 dp, com letras de 80% a 140%.
+| O que | Meta | Medido |
+|---|---|---|
+| Filtrar a lista | até 8 ms | mediana 0,2 ms, pior 0,2 ms |
+| Letra até o quadro com o resultado | até 50 ms | mediana 30 ms em 24 letras; pior 77 ms |
+| Quadros atrasados ao rolar a gaveta | menos de 1% | 0,03% (1 de 3388), com a tela a 120 Hz |
+| Abrir do zero | até 800 ms | 165 a 310 ms em 5 aberturas |
 
-A densidade usada nos testes (440 dpi) é uma estimativa.
+- Pela contagem antiga do Android, a rolagem teve 1,48% de quadros atrasados.
+- Este aparelho dá 256 MB a cada app, então a memória guardada para ícones fica em 32 MB, como no A16.
+- Os testes no computador usam 436 × 970 dp a 440 dpi; a tela real tem 427 × 949 dp.
