@@ -1,0 +1,152 @@
+package dev.muryo.launcher.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import dev.muryo.launcher.search.AppEntry
+import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.HomeSettings
+import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.SearchPlace
+import dev.muryo.launcher.settings.SlotRef
+import dev.muryo.launcher.settings.Slots
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class HomeScreenTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val entries = listOf("Agenda", "Câmera", "E-mail", "Galeria", "Mapas", "Notas")
+        .map { AppEntry(AppKey(it, "$it.Main", 0), it) }
+    private val all = entries.associateBy { it.key }
+    private val base = HomeSettings(dockApps = entries.map { it.key }, rowApps = entries.take(4).map { it.key })
+
+    private var settings by mutableStateOf(MuryoSettings(home = base))
+    private var apps by mutableStateOf(all)
+    private val events = mutableListOf<HomeEvent>()
+
+    private fun show() = rule.setContent {
+        MuryoTheme(settings, null, null) { HomeScreen(settings, apps, onEvent = { events += it }) }
+    }
+
+    private fun top(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.top
+
+    @Test
+    fun padraoMostraRelogioDockEBusca() {
+        show()
+        rule.onNodeWithTag("relogio").assertIsDisplayed()
+        rule.onNodeWithTag("fileira").assertDoesNotExist()
+        assertTrue(top(rule.onNodeWithTag("busca")) > top(rule.onNodeWithTag("dock")))
+        rule.onNodeWithText("Buscar apps").assertIsDisplayed()
+        assertEquals(1, rule.onAllNodesWithContentDescription("Galeria").fetchSemanticsNodes().size)
+        rule.onNodeWithContentDescription("Mapas").assertDoesNotExist()
+    }
+
+    @Test
+    fun todasAsCombinacoesCabem() {
+        show()
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        for (search in SearchPlace.entries) for (dock in listOf(true, false)) for (row in listOf(true, false))
+            for (clock in listOf(true, false)) for (count in listOf(3, 6)) {
+                settings = MuryoSettings(
+                    home = base.copy(search = search, dockEnabled = dock, rowEnabled = row, clockEnabled = clock, dockCount = count),
+                    drawer = settings.drawer.copy(iconSizeDp = 72),
+                    textScale = 1.4f,
+                )
+                rule.waitForIdle()
+                val name = "$search dock=$dock fileira=$row relógio=$clock $count"
+                val parts = listOf("busca" to (search != SearchPlace.HIDDEN), "dock" to dock, "fileira" to row, "relogio" to clock)
+                    .mapNotNull { (tag, expected) ->
+                        val node = rule.onNodeWithTag(tag)
+                        if (!expected) { node.assertDoesNotExist(); null } else node.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                    }.sortedBy { it.top }
+                for (part in parts) {
+                    assertTrue(name, part.left >= 0 && part.top >= 0 && part.right <= root.right && part.bottom <= root.bottom)
+                }
+                parts.zipWithNext { a, b -> assertTrue("$name sobreposto", a.bottom <= b.top) }
+                if (dock) {
+                    val icons = rule.onNodeWithTag("dock").fetchSemanticsNode().children
+                    assertEquals(name, count, icons.size)
+                    icons.zipWithNext { a, b -> assertTrue("$name ícones", a.boundsInRoot.right <= b.boundsInRoot.left + 1) }
+                }
+            }
+    }
+
+    @Test
+    fun appAusenteMostraMais() {
+        show()
+        apps = all - entries[0].key
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Agenda").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Adicionar app").performClick()
+        assertEquals(listOf<HomeEvent>(HomeEvent.PickFor(SlotRef(Slots.DOCK, 0))), events)
+        apps = all
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Agenda").assertIsDisplayed()
+    }
+
+    @Test
+    fun toqueAbreAppEBusca() {
+        show()
+        rule.onNodeWithContentDescription("Câmera").performClick()
+        rule.onNodeWithTag("busca").performClick()
+        assertEquals(listOf(HomeEvent.Launch(entries[1].key), HomeEvent.OpenSearch), events)
+    }
+
+    @Test
+    fun segurarOVazioAbreMenu() {
+        settings = MuryoSettings(
+            home = base.copy(search = SearchPlace.HIDDEN, dockEnabled = false, clockEnabled = false),
+        )
+        show()
+        rule.onRoot().performTouchInput { longClick(center) }
+        rule.onNodeWithText("Trocar wallpaper").assertIsDisplayed()
+        rule.onNodeWithText("Configurações").performClick()
+        assertEquals(listOf<HomeEvent>(HomeEvent.OpenSettings), events)
+    }
+
+    @Test
+    fun segurarAppAbreMenu() {
+        show()
+        rule.onNodeWithContentDescription("Câmera").performTouchInput { longClick() }
+        for (text in listOf("Trocar", "Remover", "Mover para a esquerda")) rule.onNodeWithText(text).assertIsDisplayed()
+        rule.onNodeWithText("Mover para a direita").performClick()
+        assertEquals(listOf<HomeEvent>(HomeEvent.Move(SlotRef(Slots.DOCK, 1), 1)), events)
+    }
+
+    @Test
+    fun deslizarParaCimaAbreGaveta() {
+        show()
+        rule.onRoot().performTouchInput { swipeUp() }
+        assertEquals(listOf<HomeEvent>(HomeEvent.OpenDrawer), events)
+    }
+
+    @Test
+    fun relogioMostraHoraEData() {
+        show()
+        val clock = rule.onNodeWithTag("relogio").fetchSemanticsNode()
+        val texts = clock.children.flatMap { it.config[SemanticsProperties.Text] }.map { it.text }
+        assertTrue("$texts", Regex("\\d{1,2}:\\d{2}").matches(texts[0]))
+        assertTrue("$texts", Regex("\\p{L}+\\., \\d{1,2} de \\p{L}+\\.?").matches(texts[1]))
+    }
+}

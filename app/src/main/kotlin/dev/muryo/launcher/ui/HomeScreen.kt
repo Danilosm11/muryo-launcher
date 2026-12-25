@@ -1,0 +1,270 @@
+package dev.muryo.launcher.ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.text.format.DateFormat
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.muryo.launcher.R
+import dev.muryo.launcher.search.AppEntry
+import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.SearchPlace
+import dev.muryo.launcher.settings.SlotRef
+import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.visible
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.awaitCancellation
+
+sealed interface HomeEvent {
+    data object OpenDrawer : HomeEvent
+    data object OpenSearch : HomeEvent
+    data object OpenSettings : HomeEvent
+    data object ChangeWallpaper : HomeEvent
+    data class Launch(val key: AppKey) : HomeEvent
+    data class PickFor(val ref: SlotRef) : HomeEvent
+    data class Remove(val ref: SlotRef) : HomeEvent
+    data class Move(val ref: SlotRef, val delta: Int) : HomeEvent
+}
+
+private val SWIPE_DISTANCE = 64.dp
+private const val SWIPE_VELOCITY = 700f
+
+/** Sombra leve para ler texto sobre qualquer wallpaper. */
+private val WallpaperShadow = Shadow(Color.Black.copy(alpha = 0.6f), Offset(0f, 2f), 8f)
+
+/**
+ * [onDrag] recebe cada movimento vertical, para a gaveta acompanhar o dedo;
+ * [onDragCancel] avisa que o gesto terminou sem abrir a gaveta.
+ */
+@Composable
+fun HomeScreen(
+    settings: MuryoSettings,
+    apps: Map<AppKey, AppEntry>,
+    onEvent: (HomeEvent) -> Unit,
+    onDrag: (Float) -> Unit = {},
+    onDragCancel: () -> Unit = {},
+) {
+    val home = settings.home
+    var menuAt by remember { mutableStateOf<Offset?>(null) }
+    var dragged by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val swipePx = with(density) { SWIPE_DISTANCE.toPx() }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { menuAt = it }) }
+            .semantics { onLongClick { menuAt = Offset.Zero; true } }
+            .draggable(
+                state = rememberDraggableState { delta ->
+                    dragged += delta
+                    onDrag(delta)
+                },
+                orientation = Orientation.Vertical,
+                onDragStarted = { dragged = 0f },
+                onDragStopped = { velocity ->
+                    val opens = velocity < -SWIPE_VELOCITY || (dragged < -swipePx && velocity < SWIPE_VELOCITY)
+                    if (opens) onEvent(HomeEvent.OpenDrawer) else onDragCancel()
+                },
+            ),
+    ) {
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (home.search == SearchPlace.TOP) SearchBar { onEvent(HomeEvent.OpenSearch) }
+            if (home.clockEnabled) Clock()
+            Spacer(Modifier.weight(1f))
+            if (home.rowEnabled) SlotRow(Slots.ROW, settings, apps, onEvent, Modifier.testTag("fileira"))
+            if (home.dockEnabled) {
+                SlotRow(
+                    Slots.DOCK, settings, apps, onEvent,
+                    Modifier.themedPanel().testTag("dock").padding(vertical = 10.dp, horizontal = 6.dp),
+                )
+            }
+            if (home.search == SearchPlace.BOTTOM) SearchBar { onEvent(HomeEvent.OpenSearch) }
+        }
+        menuAt?.let { at ->
+            Box(Modifier.offset(with(density) { at.x.toDp() }, with(density) { at.y.toDp() })) {
+                ItemMenu(
+                    open = true,
+                    onDismiss = { menuAt = null },
+                    items = listOf(
+                        MenuItem(stringResource(R.string.settings)) { onEvent(HomeEvent.OpenSettings) },
+                        MenuItem(stringResource(R.string.change_wallpaper)) { onEvent(HomeEvent.ChangeWallpaper) },
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchBar(onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().themedPanel().testTag("busca").clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Text(stringResource(R.string.search_apps), color = Color(LocalColors.current.text), maxLines = 1)
+    }
+}
+
+@Composable
+private fun SlotRow(
+    slots: Slots,
+    settings: MuryoSettings,
+    apps: Map<AppKey, AppEntry>,
+    onEvent: (HomeEvent) -> Unit,
+    modifier: Modifier,
+) {
+    val keys = settings.home.visible(slots)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Com muitos apps e ícones grandes, o ícone encolhe para caber.
+        val room = ((maxWidth.value - 12) / keys.size - 4).toInt()
+        val iconSize = settings.drawer.iconSizeDp.coerceAtMost(room)
+        Row(modifier.fillMaxWidth()) {
+            keys.forEachIndexed { index, key ->
+                Slot(
+                    SlotRef(slots, index), keys.size, key?.let(apps::get), iconSize,
+                    showLabel = slots == Slots.ROW && settings.drawer.showLabels,
+                    onEvent, Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Slot(
+    ref: SlotRef,
+    count: Int,
+    app: AppEntry?,
+    iconSize: Int,
+    showLabel: Boolean,
+    onEvent: (HomeEvent) -> Unit,
+    modifier: Modifier,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val description = app?.label ?: stringResource(R.string.add_app)
+    Column(
+        modifier
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .combinedClickable(
+                onClick = { onEvent(if (app != null) HomeEvent.Launch(app.key) else HomeEvent.PickFor(ref)) },
+                onLongClick = { if (app != null) menu = true else onEvent(HomeEvent.PickFor(ref)) },
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (app != null) {
+            AppIcon(app.key, iconSize)
+        } else {
+            Box(Modifier.size(iconSize.dp), Alignment.Center) {
+                Text("+", color = Color(LocalColors.current.accent), fontSize = 24.sp)
+            }
+        }
+        if (showLabel) {
+            Text(
+                app?.label.orEmpty(),
+                Modifier.padding(top = 4.dp),
+                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelMedium.copy(shadow = WallpaperShadow),
+            )
+        }
+        ItemMenu(
+            open = menu,
+            onDismiss = { menu = false },
+            items = buildList {
+                add(MenuItem(stringResource(R.string.slot_replace)) { onEvent(HomeEvent.PickFor(ref)) })
+                add(MenuItem(stringResource(R.string.slot_remove)) { onEvent(HomeEvent.Remove(ref)) })
+                if (ref.index > 0) add(MenuItem(stringResource(R.string.slot_left)) { onEvent(HomeEvent.Move(ref, -1)) })
+                if (ref.index < count - 1) add(MenuItem(stringResource(R.string.slot_right)) { onEvent(HomeEvent.Move(ref, 1)) })
+            },
+        )
+    }
+}
+
+private val dateFormat = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", Locale.forLanguageTag("pt-BR"))
+
+@Composable
+private fun Clock() {
+    val context = LocalContext.current
+    val now by produceState(LocalDateTime.now()) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) { value = LocalDateTime.now() }
+        }
+        val filter = IntentFilter(Intent.ACTION_TIME_TICK).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+        }
+        context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        value = LocalDateTime.now()
+        try {
+            awaitCancellation()
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
+    }
+    val pattern = if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm"
+    Column(Modifier.testTag("relogio").padding(horizontal = 4.dp)) {
+        Text(
+            now.format(DateTimeFormatter.ofPattern(pattern)),
+            color = Color.White, fontSize = 60.sp, lineHeight = 66.sp, fontWeight = FontWeight.Light,
+            fontFamily = LocalClockFont.current, maxLines = 1,
+            style = MaterialTheme.typography.displayLarge.copy(shadow = WallpaperShadow),
+        )
+        Text(
+            now.format(dateFormat),
+            color = Color.White, fontFamily = LocalClockFont.current, maxLines = 1,
+            style = MaterialTheme.typography.titleMedium.copy(shadow = WallpaperShadow),
+        )
+    }
+}

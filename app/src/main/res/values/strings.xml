@@ -1,4 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Muryo Launcher</string>
+    <string name="search_apps">Buscar apps</string>
+    <string name="add_app">Adicionar app</string>
+    <string name="settings">Configurações</string>
+    <string name="change_wallpaper">Trocar wallpaper</string>
+    <string name="slot_replace">Trocar</string>
+    <string name="slot_remove">Remover</string>
+    <string name="slot_left">Mover para a esquerda</string>
+    <string name="slot_right">Mover para a direita</string>
+    <string name="no_results">Nenhum app encontrado</string>
+    <string name="pick_app">Escolha um app</string>
+    <string name="add_to_dock">Adicionar ao dock</string>
+    <string name="add_to_row">Adicionar à fileira</string>
+    <string name="app_info">Informações do app</string>
+    <string name="uninstall">Desinstalar</string>
+    <string name="replace_which">Qual app substituir?</string>
+    <string name="cancel">Cancelar</string>
+    <string name="open_failed">Não foi possível abrir este app</string>
+    <string name="not_yet">Ainda não disponível nesta versão</string>
 </resources>
