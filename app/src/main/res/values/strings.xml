@@ -152,4 +152,13 @@
     <string name="badges">Bolinha de notificação</string>
     <string name="badges_hint">O Android pede para você dar acesso às notificações. O Muryo só vê quais apps têm alguma.</string>
     <string name="shortcut_failed">Não foi possível abrir este atalho</string>
+    <string name="folder">Pasta</string>
+    <string name="folder_name">Nome da pasta</string>
+    <string name="make_folder">Criar pasta</string>
+    <string name="take_out">Tirar da pasta</string>
+    <string name="close_folder">Fechar a pasta</string>
+    <string name="join_hint">Solte para juntar numa pasta</string>
+    <string name="slot_page_before">Mover para a página anterior</string>
+    <string name="slot_page_after">Mover para a página seguinte</string>
+    <string name="page_of">Página %1$d de %2$d</string>
 </resources>

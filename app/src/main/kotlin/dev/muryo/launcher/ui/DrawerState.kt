@@ -11,8 +11,8 @@ import dev.muryo.launcher.settings.SlotRef
 sealed interface DrawerMode {
     data object Browse : DrawerMode
 
-    /** Escolher um app para uma posição da tela inicial. */
-    data class Pick(val ref: SlotRef) : DrawerMode
+    /** Escolher um app para uma posição da tela inicial ou, com [into], para a pasta que está nela. */
+    data class Pick(val ref: SlotRef, val into: Boolean = false) : DrawerMode
 }
 
 @Stable

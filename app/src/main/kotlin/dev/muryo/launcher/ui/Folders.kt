@@ -1,0 +1,160 @@
+package dev.muryo.launcher.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.muryo.launcher.R
+import dev.muryo.launcher.search.AppEntry
+import dev.muryo.launcher.settings.AppKey
+import dev.muryo.launcher.settings.Folder
+import dev.muryo.launcher.settings.current
+import dev.muryo.launcher.settings.folderId
+import dev.muryo.launcher.ui.settings.TextInput
+import dev.muryo.launcher.ui.settings.ThemedDialog
+
+val LocalFolders = staticCompositionLocalOf<List<Folder>> { emptyList() }
+
+private const val COLUMNS = 4
+private const val PREVIEW = 4
+
+@Composable
+private fun Folder.title() = name.ifEmpty { stringResource(R.string.folder) }
+
+/** O que ocupa um lugar: um app instalado ou uma pasta. */
+@Composable
+internal fun entryAt(key: AppKey?, apps: Map<AppKey, AppEntry>): AppEntry? {
+    if (key == null) return null
+    val folder = key.folderId ?: return apps.keys.current(key)?.let(apps::get)
+    return LocalFolders.current.firstOrNull { it.id == folder }?.let { AppEntry(key, it.title()) }
+}
+
+/** Os primeiros apps da pasta, em miniatura. */
+@Composable
+internal fun FolderIcon(id: String, sizeDp: Int) {
+    val apps = LocalFolders.current.firstOrNull { it.id == id }?.apps.orEmpty().take(PREVIEW)
+    val small = sizeDp * 3 / 8
+    Box(Modifier.size(sizeDp.dp).themedPanel(), Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            for (pair in apps.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { for (app in pair) AppIcon(app, small) }
+        }
+    }
+}
+
+/** A pasta aberta. Fica na mesma janela da tela inicial para dar para arrastar apps para fora dela. */
+@Composable
+internal fun FolderPanel(
+    folder: Folder,
+    iconSize: Int,
+    apps: Map<AppKey, AppEntry>,
+    onClose: () -> Unit,
+    onLaunch: (AppKey) -> Unit,
+    onTakeOut: (AppKey) -> Unit,
+    onAdd: () -> Unit,
+    onRename: () -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    val colors = LocalColors.current
+    val close = stringResource(R.string.close_folder)
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = close, onClick = onClose),
+        Alignment.Center,
+    ) {
+        Column(
+            Modifier.padding(24.dp).fillMaxWidth().testTag("pasta").themedPanel()
+                // Tocar entre os apps não fecha.
+                .pointerInput(Unit) { detectTapGestures {} }.padding(12.dp),
+        ) {
+            Text(
+                folder.title(),
+                Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.rename), onClick = onRename)
+                    .padding(12.dp).semantics { heading() },
+                color = Color(colors.text), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            val shown = folder.apps.mapNotNull { key -> apps.keys.current(key)?.let(apps::get)?.let { key to it } }
+            LazyVerticalGrid(
+                GridCells.Fixed(COLUMNS), Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(shown) { (key, app) -> FolderApp(folder.id, key, app, iconSize, onLaunch) { onTakeOut(key) } }
+            }
+            TextButton(onAdd, Modifier.align(Alignment.CenterHorizontally)) {
+                Text(stringResource(R.string.add_app), color = Color(colors.accent))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int, onLaunch: (AppKey) -> Unit, onTakeOut: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val drag = LocalHomeDrag.current
+    Column(
+        Modifier.fillMaxWidth().spokenBadge(app.key).combinedClickable(
+            onClick = { onLaunch(app.key) },
+            onLongClick = {
+                menu = true
+                drag?.arm(key, from = null, folder = folder) { menu = false }
+            },
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AppIcon(app.key, iconSize)
+        Text(
+            app.label, Modifier.padding(top = 6.dp, start = 3.dp, end = 3.dp),
+            color = Color(LocalColors.current.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        ItemMenu(
+            open = menu,
+            onDismiss = { menu = false },
+            app = app.key,
+            items = listOf(MenuItem(stringResource(R.string.take_out), action = onTakeOut)),
+        )
+    }
+}
+
+@Composable
+internal fun FolderNameDialog(folder: Folder, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    var name by remember { mutableStateOf(folder.name) }
+    ThemedDialog(
+        stringResource(R.string.folder_name), stringResource(R.string.save),
+        onConfirm = { onRename(name) }, onDismiss = onDismiss,
+    ) { TextInput(name, stringResource(R.string.folder_name), Modifier.testTag("nome"), onDone = { onRename(name) }) { name = it } }
+}

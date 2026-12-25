@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.icons.IconPackInfo
 import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.folderId
 import dev.muryo.launcher.ui.AppIcon
 import dev.muryo.launcher.ui.themedPanel
 
@@ -20,7 +21,7 @@ private const val SAMPLE = 5
 /** [packs] é `null` enquanto a lista é lida. */
 @Composable
 fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<IconPackInfo>?, badges: Boolean = false, onBadges: () -> Unit = {}) {
-    val sample = (settings.home.dockApps.orEmpty() + settings.home.rowApps).filterNotNull().distinct().take(SAMPLE)
+    val sample = (settings.home.dockApps.orEmpty() + settings.home.rowApps).filterNotNull().filter { it.folderId == null }.distinct().take(SAMPLE)
     if (sample.isNotEmpty()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).themedPanel()

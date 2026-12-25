@@ -1,5 +1,12 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.put
+import dev.muryo.launcher.settings.makeFolder
+import dev.muryo.launcher.settings.PAGE_SLOTS
+import dev.muryo.launcher.settings.Folder
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.longClick
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -149,5 +156,77 @@ class HomeDragTest {
         touch { down(center(rule.onNodeWithContentDescription("Agenda"))); repeat(8) { moveBy(Offset(0f, -100f)) }; up() }
         rule.waitForIdle()
         assertEquals(listOf<HomeEvent>(HomeEvent.OpenDrawer), events)
+    }
+
+    private val dockWith = { items: List<AppKey?> -> settings.home.copy(dockApps = items) }
+
+    private fun showFolder() {
+        settings = settings.copy(home = dockWith(listOf(agenda)).let { it.makeFolder(SlotRef(Slots.DOCK, 0), "p").copy(folders = listOf(Folder("p", "Jogos", entries.map { e -> e.key }))) })
+        show()
+    }
+
+    @Test
+    fun pararEmCimaDeOutroAppCriaPasta() {
+        show()
+        hold(center(rule.onNodeWithContentDescription("Agenda")))
+        moveTo(center(rule.onNodeWithContentDescription("Mapas")))
+        assertFalse(drag.joining)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText("Solte para juntar numa pasta").assertIsDisplayed()
+        lift()
+        assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, SlotRef(Slots.DOCK, 0), SlotRef(Slots.DOCK, 1), join = true)), events)
+    }
+
+    @Test
+    fun pastaAbreEOAppAbreDeDentro() {
+        showFolder()
+        rule.onNodeWithContentDescription("Jogos").performClick()
+        rule.onNodeWithText("Notas").performClick()
+        assertEquals(listOf<HomeEvent>(HomeEvent.Launch(entries[2].key)), events)
+    }
+
+    @Test
+    fun arrastarParaForaDaPasta() {
+        showFolder()
+        val cell = center(rule.onNodeWithTag("grade-1"))
+        rule.onNodeWithContentDescription("Jogos").performClick()
+        hold(center(rule.onNodeWithText("Notas")))
+        moveTo(cell)
+        rule.onNodeWithTag("pasta").assertDoesNotExist()
+        lift()
+        assertEquals(listOf<HomeEvent>(HomeEvent.Drop(entries[2].key, null, SlotRef(Slots.GRID, 1), folder = "p")), events)
+    }
+
+    @Test
+    fun botoesDaPasta() {
+        showFolder()
+        rule.onNodeWithContentDescription("Jogos").performTouchInput { longClick() }
+        rule.onNodeWithText("Renomear").assertIsDisplayed()
+        rule.onNodeWithText("Adicionar app").performClick()
+        assertEquals(listOf<HomeEvent>(HomeEvent.AddInto(SlotRef(Slots.DOCK, 0))), events)
+    }
+
+    @Test
+    fun segurarNaBordaPassaDePagina() {
+        show()
+        val cell = center(rule.onNodeWithTag("grade-9"))
+        hold(center(rule.onNodeWithContentDescription("Agenda")))
+        moveTo(Offset(rule.onNodeWithTag("tela").fetchSemanticsNode().size.width - 5f, cell.y))
+        rule.mainClock.advanceTimeBy(1_200)
+        rule.waitForIdle()
+        moveTo(cell)
+        lift()
+        assertEquals(listOf<HomeEvent>(HomeEvent.Drop(agenda, SlotRef(Slots.DOCK, 0), SlotRef(Slots.GRID, PAGE_SLOTS + 9))), events)
+    }
+
+    @Test
+    fun deslizarDeLadoTrocaDePagina() {
+        settings = settings.copy(home = settings.home.put(SlotRef(Slots.GRID, PAGE_SLOTS), entries[3].key))
+        show()
+        rule.onNodeWithContentDescription("Página 1 de 2").assertIsDisplayed()
+        touch { swipe(Offset(width * 0.9f, height * 0.45f), Offset(width * 0.1f, height * 0.45f), 200) }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Zoom").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Página 2 de 2").assertIsDisplayed()
     }
 }

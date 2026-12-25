@@ -277,7 +277,7 @@ fun DrawerScreen(
 
     replacing?.let { (slots, key) ->
         ReplaceDialog(
-            current = settings.home.visible(slots).map { it?.let(apps.keys::current)?.let(apps::get) },
+            current = settings.home.visible(slots).map { entryAt(it, apps) },
             onDismiss = { replacing = null },
             onChoose = { position ->
                 replacing = null

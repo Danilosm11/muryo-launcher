@@ -9,9 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -39,9 +42,11 @@ import dev.muryo.launcher.R
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.folderId
+import kotlinx.coroutines.delay
 
-/** App no dedo. [from] é nulo quando ele veio da gaveta. */
-data class DragItem(val key: AppKey, val from: SlotRef?)
+/** App no dedo. [from] é o lugar e [folder] a pasta de onde ele saiu; sem os dois, veio da gaveta. */
+data class DragItem(val key: AppKey, val from: SlotRef?, val folder: String? = null)
 
 /**
  * Arrastar um app: quem é segurado chama [arm], e a [DragLayer] acompanha o dedo dali em diante.
@@ -53,10 +58,18 @@ class HomeDrag {
         private set
     var finger by mutableStateOf(Offset.Zero)
         private set
-    internal val places = HashMap<SlotRef, Rect>()
+    /** Vale um estado: com o dedo parado, as páginas passam por baixo dele. */
+    internal val places = mutableStateMapOf<SlotRef, Rect>()
+    internal val occupants = HashMap<SlotRef, AppKey?>()
+
+    /** Se soltar agora junta os dois apps numa pasta. */
+    var joining by mutableStateOf(false)
+        internal set
     internal var removeArea = Rect.Zero
 
-    val removing by derivedStateOf { item?.from != null && removeArea.contains(finger) }
+    val removable: Boolean get() = item?.let { it.from != null || it.folder != null } == true
+
+    val removing by derivedStateOf { removable && removeArea.contains(finger) }
 
     /** Lugar da tela inicial sob o dedo. */
     val target: SlotRef? by derivedStateOf {
@@ -70,14 +83,15 @@ class HomeDrag {
     private var pointer: PointerId? = null
 
     /** [onStart] é chamado se o dedo andar: é a hora de fechar o menu. */
-    fun arm(key: AppKey, from: SlotRef?, onStart: () -> Unit) {
+    fun arm(key: AppKey, from: SlotRef?, folder: String? = null, onStart: () -> Unit) {
         // O TalkBack também segura, mas sem dedo na tela.
-        if (pointer != null) armed = Armed(DragItem(key, from), finger, onStart)
+        if (pointer != null) armed = Armed(DragItem(key, from, folder), finger, onStart)
     }
 
     fun cancel() {
         armed = null
         item = null
+        joining = false
     }
 
     internal fun onPointer(event: PointerEvent, slop: Float, onStart: (SlotRef?) -> Unit, onEvent: (HomeEvent) -> Unit) {
@@ -105,9 +119,9 @@ class HomeDrag {
             if (!change.pressed) {
                 val to = target
                 if (removing) {
-                    onEvent(HomeEvent.Remove(moving.from!!))
+                    onEvent(if (moving.from != null) HomeEvent.Remove(moving.from) else HomeEvent.TakeOut(moving.folder!!, moving.key))
                 } else if (to != null && to != moving.from) {
-                    onEvent(HomeEvent.Drop(moving.key, moving.from, to))
+                    onEvent(HomeEvent.Drop(moving.key, moving.from, to, moving.folder, joining))
                 }
             }
         }
@@ -120,20 +134,26 @@ val LocalHomeDrag = staticCompositionLocalOf<HomeDrag?> { null }
 
 /** Um lugar que recebe apps; fica marcado quando o dedo passa com um app. */
 @Composable
-fun Modifier.dropTarget(ref: SlotRef): Modifier {
+fun Modifier.dropTarget(ref: SlotRef, occupant: AppKey? = null): Modifier {
     val drag = LocalHomeDrag.current ?: return this
     val ink = LocalWallpaperInk.current.color
     val accent = Color(LocalColors.current.accent)
     val corner = LocalBorders.current.cornerDp.dp
+    SideEffect { drag.occupants[ref] = occupant }
     DisposableEffect(drag, ref) { onDispose { drag.places.remove(ref) } }
     return onGloballyPositioned { drag.places[ref] = it.boundsInRoot() }.drawBehind {
         if (drag.target != ref) return@drawBehind
         val color = if (ref.slots == Slots.DOCK) accent else ink
-        drawRoundRect(color.copy(alpha = 0.3f), cornerRadius = CornerRadius(corner.toPx()))
+        if (drag.joining) {
+            drawCircle(color.copy(alpha = 0.6f), size.minDimension / 2)
+        } else {
+            drawRoundRect(color.copy(alpha = 0.3f), cornerRadius = CornerRadius(corner.toPx()))
+        }
     }
 }
 
 private const val LIFTED = 1.2f
+private const val JOIN_AFTER_MS = 600L
 
 /** Fica por fora da tela inicial e da gaveta. [onStart] diz de onde o app saiu. */
 @Composable
@@ -158,7 +178,24 @@ fun DragLayer(
     ) {
         content()
         val item = drag.item ?: return@Box
-        if (item.from != null) {
+        val over = drag.target
+        LaunchedEffect(over) {
+            drag.joining = false
+            val occupant = over?.takeIf { it != item.from }?.let { drag.occupants[it] }
+            if (occupant == null || item.key.folderId != null || occupant == item.key) return@LaunchedEffect
+            // Passar rápido por cima troca de lugar; parar junta.
+            if (occupant.folderId == null) delay(JOIN_AFTER_MS)
+            drag.joining = true
+        }
+        if (drag.joining) {
+            Text(
+                stringResource(R.string.join_hint),
+                Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 84.dp).themedPanel()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                color = Color(LocalColors.current.text), style = MaterialTheme.typography.labelLarge,
+            )
+        }
+        if (drag.removable) {
             val hot = drag.removing
             val colors = LocalColors.current
             Box(

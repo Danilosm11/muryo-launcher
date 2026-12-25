@@ -41,11 +41,14 @@ import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.activeTheme
-import dev.muryo.launcher.settings.drop
+import dev.muryo.launcher.settings.dropOn
+import dev.muryo.launcher.settings.makeFolder
 import dev.muryo.launcher.settings.move
 import dev.muryo.launcher.settings.placeFor
 import dev.muryo.launcher.settings.put
+import dev.muryo.launcher.settings.renameFolder
 import dev.muryo.launcher.settings.shownClockColor
+import dev.muryo.launcher.settings.takeOut
 import dev.muryo.launcher.ui.DragLayer
 import dev.muryo.launcher.ui.DrawerEvent
 import dev.muryo.launcher.ui.DrawerHost
@@ -69,6 +72,7 @@ import dev.muryo.launcher.ui.clockInk
 import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.wallpaperPrefersDarkText
 import dev.muryo.launcher.wallpaper.WallpaperActivity
+import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -236,18 +240,36 @@ class MainActivity : ComponentActivity() {
             is HomeEvent.PickFor -> drawer.show(DrawerMode.Pick(event.ref))
             is HomeEvent.Remove -> updateHome { it.put(event.ref, null) }
             is HomeEvent.Drop -> {
-                val installed = app.apps.apps.value.orEmpty().mapTo(HashSet()) { it.key }
-                updateHome { it.drop(event.key, event.from, event.to, installed) }
+                val installed = installed()
+                updateHome { it.dropOn(event.key, event.from, event.folder, event.to, event.join, installed, newId()) }
             }
+            // A própria tela inicial abre a pasta e pergunta o nome.
+            is HomeEvent.OpenFolder, is HomeEvent.AskFolderName -> Unit
+            is HomeEvent.RenameFolder -> updateHome { it.renameFolder(event.id, event.name) }
+            is HomeEvent.MakeFolder -> updateHome { it.makeFolder(event.ref, newId()) }
+            is HomeEvent.AddInto -> drawer.show(DrawerMode.Pick(event.ref, into = true))
+            is HomeEvent.TakeOut -> updateHome { it.takeOut(event.folder, event.key) }
             is HomeEvent.Move -> updateHome { it.move(event.ref, event.delta) }
         }
     }
+
+    private fun installed(): Set<AppKey> = app.apps.apps.value.orEmpty().mapTo(HashSet()) { it.key }
+
+    private fun newId() = UUID.randomUUID().toString()
 
     private fun onDrawerEvent(event: DrawerEvent, settings: MuryoSettings, installed: Set<AppKey>) {
         when (event) {
             is DrawerEvent.Launch -> open(event.key)
             is DrawerEvent.Picked -> {
-                updateHome { it.put(event.ref, event.key).enabling(event.ref.slots) }
+                val into = (drawer.mode as? DrawerMode.Pick)?.into == true
+                val known = installed()
+                updateHome {
+                    if (into) {
+                        it.dropOn(event.key, null, null, event.ref, join = true, known, newId())
+                    } else {
+                        it.put(event.ref, event.key).enabling(event.ref.slots)
+                    }
+                }
                 drawer.hide()
             }
             is DrawerEvent.AddTo -> {

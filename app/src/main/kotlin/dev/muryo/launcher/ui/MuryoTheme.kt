@@ -37,6 +37,7 @@ import dev.muryo.launcher.settings.BuiltInTheme
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.ThemeColors
 import dev.muryo.launcher.settings.activeTheme
+import dev.muryo.launcher.settings.folderId
 import dev.muryo.launcher.theme.contrast
 import dev.muryo.launcher.theme.readableText
 import kotlinx.coroutines.delay
@@ -72,6 +73,7 @@ fun MuryoTheme(
     val scheme = remember(theme.colors) { theme.colors.toScheme() }
     val typography = remember(launcherFont) { Typography().withFont(launcherFont) }
     CompositionLocalProvider(
+        LocalFolders provides settings.home.folders,
         LocalColors provides theme.colors,
         LocalBorders provides theme.borders,
         LocalMotion provides settings.animation,
@@ -162,6 +164,7 @@ fun PreloadIcons(keys: Collection<AppKey>, sizeDp: Int) {
 
 @Composable
 fun AppIcon(key: AppKey, sizeDp: Int) {
+    key.folderId?.let { return FolderIcon(it, sizeDp) }
     val loader = LocalIconLoader.current
     val version = LocalIconVersion.current
     val style = iconStyle(sizeDp)

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.text.format.DateFormat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -28,23 +28,34 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -58,6 +69,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -67,17 +79,26 @@ import dev.muryo.launcher.R
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.GRID_COLUMNS
+import dev.muryo.launcher.settings.GRID_PAGES
 import dev.muryo.launcher.settings.GRID_ROWS
+import dev.muryo.launcher.settings.GRID_SLOTS
 import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.PAGE_SLOTS
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.current
+import dev.muryo.launcher.settings.folderId
+import dev.muryo.launcher.settings.folderKey
+import dev.muryo.launcher.settings.pages
 import dev.muryo.launcher.settings.visible
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 sealed interface HomeEvent {
     data object OpenDrawer : HomeEvent
@@ -87,8 +108,23 @@ sealed interface HomeEvent {
     data class Launch(val key: AppKey) : HomeEvent
     data class PickFor(val ref: SlotRef) : HomeEvent
     data class Remove(val ref: SlotRef) : HomeEvent
-    /** Soltar um app em [to]; [from] é nulo quando ele veio da gaveta. */
-    data class Drop(val key: AppKey, val from: SlotRef?, val to: SlotRef) : HomeEvent
+    /** Soltar um app em [to], vindo de [from], de uma pasta ou da gaveta. */
+    data class Drop(
+        val key: AppKey,
+        val from: SlotRef?,
+        val to: SlotRef,
+        val folder: String? = null,
+        val join: Boolean = false,
+    ) : HomeEvent
+
+    data class OpenFolder(val id: String) : HomeEvent
+    data class AskFolderName(val id: String) : HomeEvent
+    data class RenameFolder(val id: String, val name: String) : HomeEvent
+    data class MakeFolder(val ref: SlotRef) : HomeEvent
+
+    /** Escolher na gaveta um app para a pasta de [ref]. */
+    data class AddInto(val ref: SlotRef) : HomeEvent
+    data class TakeOut(val folder: String, val key: AppKey) : HomeEvent
     data class Move(val ref: SlotRef, val delta: Int) : HomeEvent
 }
 
@@ -117,6 +153,17 @@ fun HomeScreen(
     val swipePx = with(density) { SWIPE_DISTANCE.toPx() }
     val screenName = stringResource(R.string.section_home)
     val openDrawer = stringResource(R.string.open_drawer)
+    var folderOpen by remember(homePresses) { mutableStateOf<String?>(null) }
+    var naming by remember(homePresses) { mutableStateOf<String?>(null) }
+    val send: (HomeEvent) -> Unit = { event ->
+        when (event) {
+            is HomeEvent.OpenFolder -> folderOpen = event.id
+            is HomeEvent.AskFolderName -> naming = event.id
+            else -> onEvent(event)
+        }
+    }
+    val dragging = LocalHomeDrag.current?.item != null
+    LaunchedEffect(dragging) { if (dragging) folderOpen = null }
 
     Box(
         Modifier
@@ -153,11 +200,11 @@ fun HomeScreen(
         ) {
             if (home.search == SearchPlace.TOP) SearchBar { onEvent(HomeEvent.OpenSearch) }
             if (home.clockEnabled) Clock()
-            if (gridAvailable) SlotGrid(settings, apps, onEvent, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-            if (home.rowEnabled) SlotRow(Slots.ROW, settings, apps, onEvent, Modifier.testTag("fileira"))
+            if (gridAvailable) SlotPages(settings, apps, send, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+            if (home.rowEnabled) SlotRow(Slots.ROW, settings, apps, send, Modifier.testTag("fileira"))
             if (home.dockEnabled) {
                 SlotRow(
-                    Slots.DOCK, settings, apps, onEvent,
+                    Slots.DOCK, settings, apps, send,
                     Modifier.themedPanel().testTag("dock").padding(vertical = 10.dp, horizontal = 6.dp),
                 )
             }
@@ -174,6 +221,31 @@ fun HomeScreen(
                     ),
                 )
             }
+        }
+    }
+    folderOpen?.let { id -> settings.home.folders.firstOrNull { it.id == id } }?.let { folder ->
+        FolderPanel(
+            folder, settings.drawer.iconSizeDp.coerceAtMost(56), apps,
+            onClose = { folderOpen = null },
+            onLaunch = {
+                folderOpen = null
+                onEvent(HomeEvent.Launch(it))
+            },
+            onTakeOut = { onEvent(HomeEvent.TakeOut(folder.id, it)) },
+            onAdd = {
+                val ref = Slots.entries.firstNotNullOfOrNull { slots ->
+                    settings.home.visible(slots).indexOf(folderKey(folder.id)).takeIf { it >= 0 }?.let { SlotRef(slots, it) }
+                }
+                folderOpen = null
+                if (ref != null) onEvent(HomeEvent.AddInto(ref))
+            },
+            onRename = { naming = folder.id },
+        )
+    }
+    naming?.let { id -> settings.home.folders.firstOrNull { it.id == id } }?.let { folder ->
+        FolderNameDialog(folder, onDismiss = { naming = null }) {
+            naming = null
+            onEvent(HomeEvent.RenameFolder(folder.id, it))
         }
     }
 }
@@ -204,7 +276,7 @@ private fun SlotRow(
         Row(modifier.fillMaxWidth()) {
             keys.forEachIndexed { index, key ->
                 Slot(
-                    SlotRef(slots, index), keys.size, key?.let(apps.keys::current)?.let(apps::get), iconSize,
+                    SlotRef(slots, index), keys.size, entryAt(key, apps), iconSize,
                     showLabel = slots == Slots.ROW && settings.home.rowLabels,
                     onEvent, Modifier.weight(1f),
                 )
@@ -216,38 +288,111 @@ private fun SlotRow(
 private const val LABEL_ROOM = 24
 private const val SMALLEST_ICON = 24
 
-/** Os lugares livres. Vazios, não aparecem nem recebem toques: segurar ali ainda abre o menu da tela inicial. */
+/** Os lugares livres, em páginas. Vazios, não aparecem nem recebem toques: segurar ali ainda abre o menu da tela inicial. */
 @Composable
-private fun SlotGrid(
+private fun SlotPages(
     settings: MuryoSettings,
     apps: Map<AppKey, AppEntry>,
     onEvent: (HomeEvent) -> Unit,
     modifier: Modifier,
 ) {
-    val keys = settings.home.visible(Slots.GRID)
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    val home = settings.home
+    val drag = LocalHomeDrag.current
+    // A página onde a pessoa está não some enquanto ela está ali, mesmo vazia.
+    var here by remember { mutableIntStateOf(0) }
+    val used = home.pages
+    // Com um app no dedo há sempre uma página nova no fim.
+    val wanted = if (drag?.item != null) (used + 1).coerceAtMost(GRID_PAGES) else used
+    val count = rememberUpdatedState(maxOf(wanted, here + 1))
+    val pager = rememberPagerState { count.value }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { here = it } }
+    val homePresses = LocalHomePresses.current
+    LaunchedEffect(homePresses) { if (pager.currentPage != 0) pager.animateScrollToPage(0) }
+
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    if (drag != null) TurnPages(drag, pager) { bounds }
+
+    BoxWithConstraints(modifier.fillMaxWidth().onGloballyPositioned { bounds = it.boundsInRoot() }) {
         // Com pouco espaço, primeiro o ícone encolhe; se nem assim couber, o nome sai.
         val label = with(LocalDensity.current) { LABEL_ROOM.sp.toDp().value }
         val height = maxHeight.value / GRID_ROWS - 4
-        val showLabel = settings.home.rowLabels && height - label >= SMALLEST_ICON
+        val showLabel = home.rowLabels && height - label >= SMALLEST_ICON
         val room = minOf(height - if (showLabel) label else 0f, maxWidth.value / GRID_COLUMNS - 8)
         val iconSize = settings.drawer.iconSizeDp.coerceAtMost(room.toInt()).coerceAtLeast(1)
-        Column {
-            for (row in 0 until GRID_ROWS) {
-                Row(Modifier.fillMaxWidth().weight(1f)) {
-                    for (column in 0 until GRID_COLUMNS) {
-                        val ref = SlotRef(Slots.GRID, row * GRID_COLUMNS + column)
-                        val app = keys[ref.index]?.let(apps.keys::current)?.let(apps::get)
-                        Box(
-                            Modifier.weight(1f).fillMaxHeight().testTag("grade-${ref.index}")
-                                .then(if (app == null) Modifier.dropTarget(ref) else Modifier),
-                            Alignment.Center,
-                        ) { if (app != null) Slot(ref, keys.size, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth()) }
-                    }
+        val cell = DpSize(maxWidth / GRID_COLUMNS, maxHeight / GRID_ROWS)
+        val keys = home.visible(Slots.GRID)
+        HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
+            Box(Modifier.fillMaxSize()) {
+                for (at in 0 until PAGE_SLOTS) {
+                    val ref = SlotRef(Slots.GRID, page * PAGE_SLOTS + at)
+                    val app = entryAt(keys[ref.index], apps)
+                    Box(
+                        Modifier.offset(cell.width * (at % GRID_COLUMNS), cell.height * (at / GRID_COLUMNS)).size(cell)
+                            .testTag("grade-${ref.index}").then(if (app == null) Modifier.dropTarget(ref) else Modifier),
+                        Alignment.Center,
+                    ) { if (app != null) Slot(ref, GRID_SLOTS, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth()) }
                 }
             }
         }
+        if (count.value > 1) PageDots(pager.currentPage, count.value, Modifier.align(Alignment.BottomCenter).offset(y = 9.dp))
     }
+}
+
+private const val TURN_AFTER_MS = 700L
+private val EDGE = 20.dp
+
+/** Segurar um app na beirada passa para a página do lado. */
+@Composable
+private fun TurnPages(drag: HomeDrag, pager: PagerState, bounds: () -> Rect) {
+    val edge = with(LocalDensity.current) { EDGE.toPx() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(drag, pager) {
+        snapshotFlow {
+            val at = drag.finger
+            val area = bounds()
+            when {
+                drag.item == null || at.y !in area.top..area.bottom -> 0
+                at.x < area.left + edge -> -1
+                at.x > area.right - edge -> 1
+                else -> 0
+            }
+        }.collectLatest { side ->
+            while (side != 0) {
+                delay(TURN_AFTER_MS)
+                val next = pager.currentPage + side
+                if (next !in 0 until pager.pageCount) break
+                // Fora deste laço, para não parar entre duas páginas se o dedo sair da beirada.
+                scope.launch { pager.animateScrollToPage(next) }.join()
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageDots(current: Int, count: Int, modifier: Modifier) {
+    val ink = LocalWallpaperInk.current.color
+    val text = stringResource(R.string.page_of, current + 1, count)
+    Row(modifier.semantics { contentDescription = text }, Arrangement.spacedBy(6.dp)) {
+        repeat(count) { Box(Modifier.size(6.dp).background(ink.copy(alpha = if (it == current) 1f else 0.4f), CircleShape)) }
+    }
+}
+
+@Composable
+private fun moveItems(ref: SlotRef, count: Int, onEvent: (HomeEvent) -> Unit): List<MenuItem> = buildList {
+    @Composable
+    fun move(label: Int, delta: Int, possible: Boolean) {
+        if (possible) add(MenuItem(stringResource(label)) { onEvent(HomeEvent.Move(ref, delta)) })
+    }
+    val grid = ref.slots == Slots.GRID
+    val width = if (grid) GRID_COLUMNS else count
+    move(R.string.slot_left, -1, ref.index % width > 0)
+    move(R.string.slot_right, 1, ref.index % width < width - 1)
+    if (!grid) return@buildList
+    val row = ref.index % PAGE_SLOTS / GRID_COLUMNS
+    move(R.string.slot_up, -GRID_COLUMNS, row > 0)
+    move(R.string.slot_down, GRID_COLUMNS, row < GRID_ROWS - 1)
+    move(R.string.slot_page_before, -PAGE_SLOTS, ref.index >= PAGE_SLOTS)
+    move(R.string.slot_page_after, PAGE_SLOTS, ref.index < GRID_SLOTS - PAGE_SLOTS)
 }
 
 @Composable
@@ -262,15 +407,24 @@ private fun Slot(
 ) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val description = app?.spoken ?: stringResource(R.string.add_app)
+    val folder = app?.key?.folderId
     val drag = LocalHomeDrag.current
     Column(
         modifier
-            .dropTarget(ref)
+            .dropTarget(ref, app?.key)
             .graphicsLayer { alpha = if (drag?.item?.from == ref) 0.3f else 1f }
             .semantics(mergeDescendants = true) { contentDescription = description }
             .then(if (app != null) Modifier.spokenBadge(app.key) else Modifier)
             .combinedClickable(
-                onClick = { onEvent(if (app != null) HomeEvent.Launch(app.key) else HomeEvent.PickFor(ref)) },
+                onClick = {
+                    onEvent(
+                        when {
+                            app == null -> HomeEvent.PickFor(ref)
+                            folder != null -> HomeEvent.OpenFolder(folder)
+                            else -> HomeEvent.Launch(app.key)
+                        },
+                    )
+                },
                 onLongClick = {
                     if (app != null) {
                         menu = true
@@ -306,16 +460,17 @@ private fun Slot(
         ItemMenu(
             open = menu,
             onDismiss = { menu = false },
-            app = app?.key,
+            app = app?.key?.takeIf { folder == null },
             items = buildList {
-                add(MenuItem(stringResource(R.string.slot_replace)) { onEvent(HomeEvent.PickFor(ref)) })
+                if (folder != null) {
+                    add(MenuItem(stringResource(R.string.add_app)) { onEvent(HomeEvent.AddInto(ref)) })
+                    add(MenuItem(stringResource(R.string.rename)) { onEvent(HomeEvent.AskFolderName(folder)) })
+                } else {
+                    add(MenuItem(stringResource(R.string.slot_replace)) { onEvent(HomeEvent.PickFor(ref)) })
+                    add(MenuItem(stringResource(R.string.make_folder)) { onEvent(HomeEvent.MakeFolder(ref)) })
+                }
                 add(MenuItem(stringResource(R.string.slot_remove)) { onEvent(HomeEvent.Remove(ref)) })
-                val grid = ref.slots == Slots.GRID
-                val width = if (grid) GRID_COLUMNS else count
-                if (ref.index % width > 0) add(MenuItem(stringResource(R.string.slot_left)) { onEvent(HomeEvent.Move(ref, -1)) })
-                if (ref.index % width < width - 1) add(MenuItem(stringResource(R.string.slot_right)) { onEvent(HomeEvent.Move(ref, 1)) })
-                if (grid && ref.index >= width) add(MenuItem(stringResource(R.string.slot_up)) { onEvent(HomeEvent.Move(ref, -width)) })
-                if (grid && ref.index < count - width) add(MenuItem(stringResource(R.string.slot_down)) { onEvent(HomeEvent.Move(ref, width)) })
+                addAll(moveItems(ref, count, onEvent))
             },
         )
     }

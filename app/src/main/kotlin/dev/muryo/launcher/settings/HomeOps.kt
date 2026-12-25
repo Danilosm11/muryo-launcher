@@ -35,9 +35,13 @@ fun HomeSettings.move(ref: SlotRef, delta: Int): HomeSettings {
     return put(ref, shown[target]).put(ref.copy(index = target), shown[ref.index])
 }
 
+/** Quantas páginas mostrar: até a última com alguma coisa. */
+val HomeSettings.pages: Int
+    get() = gridApps.take(GRID_SLOTS).indexOfLast { it != null }.coerceAtLeast(0) / PAGE_SLOTS + 1
+
 /** O app guardado como [key], mesmo que uma atualização tenha trocado a activity de entrada; `null` se não está instalado. */
 fun Set<AppKey>.current(key: AppKey): AppKey? =
-    if (key in this) key else filter { it.packageName == key.packageName && it.userSerial == key.userSerial }.singleOrNull()
+    if (key in this || key.folderId != null) key else filter { it.packageName == key.packageName && it.userSerial == key.userSerial }.singleOrNull()
 
 /** Primeira posição vazia ou ocupada por um app que não está instalado. */
 fun HomeSettings.firstFree(slots: Slots, installed: Set<AppKey>): Int? =

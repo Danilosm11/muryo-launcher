@@ -24,7 +24,9 @@ const val ROW_SLOTS = 4
 /** Lugares livres entre o relógio e o dock. */
 const val GRID_COLUMNS = 4
 const val GRID_ROWS = 5
-const val GRID_SLOTS = GRID_COLUMNS * GRID_ROWS
+const val PAGE_SLOTS = GRID_COLUMNS * GRID_ROWS
+const val GRID_PAGES = 5
+const val GRID_SLOTS = PAGE_SLOTS * GRID_PAGES
 
 @Serializable
 data class HomeSettings(
@@ -39,6 +41,7 @@ data class HomeSettings(
     val clockEnabled: Boolean = true,
     val clockColor: ClockColor = ClockColor.AUTO,
     val gridApps: List<AppKey?> = List(GRID_SLOTS) { null },
+    val folders: List<Folder> = emptyList(),
 )
 
 /** Se há relógio ou nomes de apps direto sobre o wallpaper. */
@@ -176,7 +179,7 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
         dockCount = home.dockCount.coerceIn(DOCK_RANGE),
         rowApps = List(ROW_SLOTS) { home.rowApps.getOrNull(it) },
         gridApps = List(GRID_SLOTS) { home.gridApps.getOrNull(it) },
-    ),
+    ).withoutLooseFolders(),
     drawer = drawer.copy(
         // A gaveta sempre tem busca: só a tela inicial pode escondê-la.
         search = if (drawer.search == SearchPlace.HIDDEN) SearchPlace.BOTTOM else drawer.search,
@@ -198,7 +201,7 @@ fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = 
 
 /** O que o modo seguro mostra: tudo no padrão, menos os apps do dock. */
 fun MuryoSettings.safe(): MuryoSettings =
-    MuryoSettings(home = HomeSettings(dockApps = home.dockApps), knownWallpaper = knownWallpaper, hiddenApps = hiddenApps)
+    MuryoSettings(home = HomeSettings(dockApps = home.dockApps, folders = home.folders).withoutLooseFolders(), knownWallpaper = knownWallpaper, hiddenApps = hiddenApps)
 
 fun MuryoSettings.withPreset(p: LayoutPreset): MuryoSettings {
     val homeSearch = when (p) {
