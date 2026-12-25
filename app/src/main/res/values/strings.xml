@@ -26,7 +26,6 @@
     <string name="delete">Apagar</string>
     <string name="rename">Renomear</string>
     <string name="duplicate">Duplicar</string>
-    <string name="in_use">Em uso</string>
     <string name="section_home">Tela inicial</string>
     <string name="section_drawer">Gaveta</string>
     <string name="section_theme">Tema e bordas</string>

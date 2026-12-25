@@ -20,3 +20,16 @@ as opções e tiraria o Muryo de launcher padrão. Pelo mesmo motivo, não use `
 `connectedAndroidTest` em um celular de uso diário.
 
 O trecho `search.keyToFrame` (da letra ao quadro) e o `search.filter` aparecem em qualquer gravação do Perfetto.
+
+Estes números são do commit 96d1248. A versão com as correções seguintes ainda não foi medida.
+
+# Motorola Edge 60 Neo
+
+Nada foi medido neste aparelho. As adaptações partem da ficha técnica (Dimensity 7400, 8 ou 12 GB de memória,
+tela de 1200 × 2670 a 120 Hz, Android 15) e de testes no computador com esse tamanho de tela:
+
+- a gaveta pede a taxa de atualização mais alta enquanto se move ou rola; a 120 Hz, cada quadro tem 8,3 ms;
+- a memória guardada para ícones vai de 32 a 64 MB, conforme o que o aparelho oferece a cada app;
+- a tela inicial e as configurações são conferidas em 436 × 970 dp, com letras de 80% a 140%.
+
+A densidade usada nos testes (440 dpi) é uma estimativa.
