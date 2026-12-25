@@ -21,6 +21,6 @@ fun WallpaperSection(
 
 @Composable
 fun PickerList(pickers: List<WallpaperPicker>?, selected: String?, onPick: (WallpaperPicker) -> Unit) {
-    for (picker in pickers.orEmpty()) RadioRow(picker.label, picker.id == selected) { onPick(picker) }
+    for (picker in pickers.orEmpty()) RadioRow(picker.label, picker.id == selected, picker.hint) { onPick(picker) }
     if (pickers?.isEmpty() == true) Hint(stringResource(R.string.no_wallpaper_apps))
 }

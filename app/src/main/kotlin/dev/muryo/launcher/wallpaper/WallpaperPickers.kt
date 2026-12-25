@@ -8,8 +8,17 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** [id] é "ação|componente", o que fica gravado nas opções. */
-data class WallpaperPicker(val id: String, val label: String, val action: String, val component: ComponentName)
+/**
+ * [id] é "ação|componente", o que fica gravado nas opções.
+ * [hint] só existe quando dois apps têm o mesmo nome.
+ */
+data class WallpaperPicker(
+    val id: String,
+    val label: String,
+    val action: String,
+    val component: ComponentName,
+    val hint: String? = null,
+)
 
 /** O app gravado, se ainda estiver instalado. */
 fun chosenPicker(id: String?, installed: List<WallpaperPicker>): WallpaperPicker? = installed.firstOrNull { it.id == id }
@@ -31,6 +40,10 @@ class WallpaperPickers(private val context: Context) {
             }
             .distinctBy { it.component.packageName }
             .sortedWith(compareBy(Collator.getInstance(Locale.forLanguageTag("pt-BR"))) { it.label })
+            .let { all ->
+                val repeated = all.groupingBy { it.label }.eachCount().filterValues { it > 1 }.keys
+                all.map { if (it.label in repeated) it.copy(hint = it.component.packageName) else it }
+            }
     }
 
     fun intent(p: WallpaperPicker): Intent = request(p.action).setComponent(p.component)

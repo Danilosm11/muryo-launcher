@@ -53,6 +53,17 @@ class WallpaperPickersTest {
     }
 
     @Test
+    fun nomesRepetidosMostramOPacote() = runTest {
+        install("com.samsung", "Galeria", Intent.ACTION_PICK)
+        install("org.livre", "Galeria", Intent.ACTION_PICK)
+        install("com.c", "Fotos", Intent.ACTION_PICK)
+        assertEquals(
+            listOf("com.c" to null, "com.samsung" to "com.samsung", "org.livre" to "org.livre"),
+            pickers.installed().map { it.component.packageName to it.hint }.sortedBy { it.first },
+        )
+    }
+
+    @Test
     fun intentAbreDiretoNoApp() = runTest {
         install("com.b", "Galeria", Intent.ACTION_PICK)
         val intent = pickers.intent(pickers.installed().single())
