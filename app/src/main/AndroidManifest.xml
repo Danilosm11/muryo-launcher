@@ -33,6 +33,7 @@
     <application
         android:name=".MuryoApp"
         android:dataExtractionRules="@xml/regras_de_backup"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Muryo">

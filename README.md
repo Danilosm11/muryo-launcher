@@ -9,9 +9,12 @@ Não usa internet.
 Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
-./gradlew :app:assembleRelease
+scripts/gera-apk.sh
 adb install -r app/build/outputs/apk/release/muryo-launcher-0.4-release.apk
 ```
+
+O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada na primeira vez.
+Guarde uma cópia dessa pasta: sem ela, não dá para atualizar o app sem desinstalar.
 
 O número no nome do arquivo é a versão, definida no começo de `app/build.gradle.kts`.
 

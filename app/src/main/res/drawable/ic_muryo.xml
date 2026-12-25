@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Um "M" feito de um traço só. Fica dentro da área que nenhum formato de ícone corta. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M35,70 L35,43 Q35,37 39.5,41.5 L54,56 L68.5,41.5 Q73,37 73,43 L73,70"
+        android:strokeWidth="7"
+        android:strokeColor="#7FD1AE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
