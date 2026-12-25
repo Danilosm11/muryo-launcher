@@ -268,6 +268,7 @@ private fun Slot(
             .dropTarget(ref)
             .graphicsLayer { alpha = if (drag?.item?.from == ref) 0.3f else 1f }
             .semantics(mergeDescendants = true) { contentDescription = description }
+            .then(if (app != null) Modifier.spokenBadge(app.key) else Modifier)
             .combinedClickable(
                 onClick = { onEvent(if (app != null) HomeEvent.Launch(app.key) else HomeEvent.PickFor(ref)) },
                 onLongClick = {
@@ -305,6 +306,7 @@ private fun Slot(
         ItemMenu(
             open = menu,
             onDismiss = { menu = false },
+            app = app?.key,
             items = buildList {
                 add(MenuItem(stringResource(R.string.slot_replace)) { onEvent(HomeEvent.PickFor(ref)) })
                 add(MenuItem(stringResource(R.string.slot_remove)) { onEvent(HomeEvent.Remove(ref)) })

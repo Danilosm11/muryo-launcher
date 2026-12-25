@@ -68,4 +68,12 @@ class SettingsTest {
         )
         assertEquals(MuryoSettings(themes = listOf(extra), fonts = fonts), s.resetKeepingLibrary())
     }
+
+    @Test
+    fun escondidosContinuamEscondidosNoModoSeguroEAoRestaurar() {
+        val hidden = setOf(AppKey("a", "a.Main", 0))
+        val saved = MuryoSettings(hiddenApps = hidden)
+        assertEquals(hidden, saved.safe().hiddenApps)
+        assertEquals(hidden, saved.resetKeepingLibrary().hiddenApps)
+    }
 }

@@ -23,6 +23,9 @@ import kotlinx.coroutines.withContext
 
 enum class DockRole { PHONE, BROWSER, CAMERA, GALLERY }
 
+/** Ação que o próprio app oferece, como "Nova aba". */
+data class AppShortcut(val id: String, val label: String)
+
 /** O que o launcher precisa do sistema para listar e abrir apps. */
 interface AppSource {
     fun installed(): List<AppEntry>
@@ -31,6 +34,8 @@ interface AppSource {
     fun showInfo(key: AppKey)
     fun uninstall(key: AppKey)
     fun defaultPackage(role: DockRole): String?
+    fun shortcuts(key: AppKey): List<AppShortcut> = emptyList()
+    fun startShortcut(key: AppKey, id: String) = Unit
 }
 
 private const val TAG = "Muryo"
@@ -92,6 +97,22 @@ class AppRepository(
 
     fun uninstall(key: AppKey) {
         attempt("desinstalar") { source.uninstall(key) }
+    }
+
+    /** Vazio também quando o Muryo não é o launcher padrão: o Android só mostra os atalhos a ele. */
+    suspend fun shortcuts(key: AppKey): List<AppShortcut> = withContext(Dispatchers.IO) {
+        try {
+            source.shortcuts(key)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Atalhos não lidos", e)
+            emptyList()
+        }
+    }
+
+    fun openShortcut(key: AppKey, id: String): Boolean {
+        if (!attempt("abrir atalho") { source.startShortcut(key, id) }) return false
+        scope.launch { usage.markOpened(key, System.currentTimeMillis()) }
+        return true
     }
 
     /** Telefone, navegador, câmera e galeria; `null` onde não houver app. */

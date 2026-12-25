@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import dev.muryo.launcher.apps.BadgeService
 import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.safety.HEALTHY_AFTER_MS
 import dev.muryo.launcher.search.SearchIndex
@@ -54,13 +55,16 @@ import dev.muryo.launcher.ui.DrawerState
 import dev.muryo.launcher.ui.HomeDrag
 import dev.muryo.launcher.ui.HomeEvent
 import dev.muryo.launcher.ui.HomeScreen
+import dev.muryo.launcher.ui.LocalBadges
 import dev.muryo.launcher.ui.LocalHomeDrag
 import dev.muryo.launcher.ui.LocalHomePresses
 import dev.muryo.launcher.ui.LocalIconLoader
 import dev.muryo.launcher.ui.LocalIconVersion
+import dev.muryo.launcher.ui.LocalShortcuts
 import dev.muryo.launcher.ui.LocalWallpaperInk
 import dev.muryo.launcher.ui.MuryoTheme
 import dev.muryo.launcher.ui.SafeModeNotice
+import dev.muryo.launcher.ui.ShortcutHost
 import dev.muryo.launcher.ui.clockInk
 import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.wallpaperPrefersDarkText
@@ -166,10 +170,16 @@ class MainActivity : ComponentActivity() {
                 isAppearanceLightNavigationBars = darkIcons
             }
         }
+        val badges = BadgeService.badges.collectAsStateWithLifecycle()
+        val shortcuts = remember {
+            ShortcutHost(app.apps::shortcuts) { key, id -> if (!app.apps.openShortcut(key, id)) toast(R.string.shortcut_failed) }
+        }
         CompositionLocalProvider(
             LocalIconLoader provides app.iconLoader,
             LocalIconVersion provides iconVersion,
             LocalHomePresses provides homePresses,
+            LocalShortcuts provides shortcuts,
+            LocalBadges provides badges,
             // No modo seguro, só o dock é o da pessoa: nada de mudar lugares.
             LocalHomeDrag provides drag.takeUnless { safeMode },
             LocalWallpaperInk provides
@@ -252,6 +262,10 @@ class MainActivity : ComponentActivity() {
                         toast(event.slots.message(R.string.added_to_dock, R.string.added_to_row, R.string.added_to_home))
                     }
                 }
+            }
+            is DrawerEvent.Hide -> {
+                app.updateSettings { it.copy(hiddenApps = it.hiddenApps + event.key) }
+                toast(R.string.app_hidden)
             }
             is DrawerEvent.Info -> app.apps.showInfo(event.key)
             is DrawerEvent.Uninstall -> app.apps.uninstall(event.key)

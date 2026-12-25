@@ -90,6 +90,19 @@ class SystemAppSource(private val context: Context) : AppSource {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 
+    override fun shortcuts(key: AppKey): List<AppShortcut> {
+        if (!launcherApps.hasShortcutHostPermission()) return emptyList()
+        val query = LauncherApps.ShortcutQuery().setActivity(key.component())
+            .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST)
+        return launcherApps.getShortcuts(query, key.user()).orEmpty()
+            .filter { it.isEnabled }
+            .sortedWith(compareBy({ !it.isDeclaredInManifest }, { it.rank }))
+            .map { AppShortcut(it.id, (it.shortLabel ?: it.longLabel ?: it.id).toString()) }
+    }
+
+    override fun startShortcut(key: AppKey, id: String) =
+        launcherApps.startShortcut(key.packageName, id, null, null, key.user())
+
     override fun defaultPackage(role: DockRole): String? {
         val intent = when (role) {
             DockRole.PHONE -> Intent(Intent.ACTION_DIAL)

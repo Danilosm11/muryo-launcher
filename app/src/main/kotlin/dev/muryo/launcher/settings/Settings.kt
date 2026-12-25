@@ -157,6 +157,8 @@ data class MuryoSettings(
     val wallpaperPicker: String? = null,
     val knownWallpaper: KnownWallpaper? = null,
     val animation: AnimationSpeed = AnimationSpeed.NORMAL,
+    /** Fora da gaveta e da busca; na tela inicial continuam onde estão. */
+    val hiddenApps: Set<AppKey> = emptySet(),
 )
 
 val MuryoSettings.activeTheme: MuryoTheme
@@ -192,11 +194,11 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
     textScale = textScale.coerceIn(TEXT_SCALE_RANGE),
 )
 
-fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts, knownWallpaper = knownWallpaper)
+fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts, knownWallpaper = knownWallpaper, hiddenApps = hiddenApps)
 
 /** O que o modo seguro mostra: tudo no padrão, menos os apps do dock. */
 fun MuryoSettings.safe(): MuryoSettings =
-    MuryoSettings(home = HomeSettings(dockApps = home.dockApps), knownWallpaper = knownWallpaper)
+    MuryoSettings(home = HomeSettings(dockApps = home.dockApps), knownWallpaper = knownWallpaper, hiddenApps = hiddenApps)
 
 fun MuryoSettings.withPreset(p: LayoutPreset): MuryoSettings {
     val homeSearch = when (p) {

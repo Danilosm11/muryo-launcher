@@ -19,7 +19,7 @@ private const val SAMPLE = 5
 
 /** [packs] é `null` enquanto a lista é lida. */
 @Composable
-fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<IconPackInfo>?) {
+fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<IconPackInfo>?, badges: Boolean = false, onBadges: () -> Unit = {}) {
     val sample = (settings.home.dockApps.orEmpty() + settings.home.rowApps).filterNotNull().distinct().take(SAMPLE)
     if (sample.isNotEmpty()) {
         Row(
@@ -32,6 +32,9 @@ fun IconSection(settings: MuryoSettings, onUpdate: SettingsUpdate, packs: List<I
     SwitchRow(
         stringResource(R.string.tint_icons), settings.tintIcons, stringResource(R.string.tint_icons_hint),
     ) { on -> onUpdate { it.copy(tintIcons = on) } }
+
+    // Quem liga e desliga é o Android, na tela dele.
+    SwitchRow(stringResource(R.string.badges), badges, stringResource(R.string.badges_hint)) { onBadges() }
 
     Heading(stringResource(R.string.icon_pack))
     RadioRow(stringResource(R.string.icons_original), settings.iconPack == null) { onUpdate { it.copy(iconPack = null) } }

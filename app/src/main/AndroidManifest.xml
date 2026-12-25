@@ -68,5 +68,16 @@
             android:exported="false"
             android:label="@string/change_wallpaper"
             android:screenOrientation="portrait" />
+
+        <!-- Só diz quais apps têm notificação, para a bolinha. -->
+        <service
+            android:name=".apps.BadgeService"
+            android:exported="true"
+            android:label="@string/badges"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

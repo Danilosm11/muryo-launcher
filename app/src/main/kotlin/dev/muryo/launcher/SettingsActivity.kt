@@ -1,5 +1,6 @@
 package dev.muryo.launcher
 
+import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import dev.muryo.launcher.apps.BadgeService
 import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.icons.IconPackInfo
 import dev.muryo.launcher.settings.MuryoSettings
@@ -102,6 +104,7 @@ class SettingsActivity : ComponentActivity() {
 
     private var askedAt = 0L
     private var isDefault by mutableStateOf(true)
+    private var badges by mutableStateOf(false)
     private var themeResult by mutableStateOf<ImportResult?>(null)
 
     private val askRole = registerForActivityResult(StartActivityForResult()) {
@@ -130,6 +133,7 @@ class SettingsActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        badges = getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(BadgeService.component(packageName))
         checkDefault()
     }
 
@@ -193,10 +197,13 @@ class SettingsActivity : ComponentActivity() {
                         onImport = { choose(pickSettings) },
                     )
                     Section.HOME -> HomeSection(settings, update)
-                    Section.DRAWER -> DrawerSection(settings, update)
+                    Section.DRAWER -> {
+                        val apps by app.apps.apps.collectAsStateWithLifecycle()
+                        DrawerSection(settings, update, apps.orEmpty())
+                    }
                     Section.ICONS -> {
                         val packs by produceState<List<IconPackInfo>?>(null, iconVersion) { value = app.iconPacks.installed() }
-                        IconSection(settings, update, packs)
+                        IconSection(settings, update, packs, badges, ::askBadges)
                     }
                     Section.FONT -> {
                         val families by produceState(emptyMap<String, FontFamily>(), settings.fonts) {
@@ -233,6 +240,16 @@ class SettingsActivity : ComponentActivity() {
                 color = ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+
+    private fun askBadges() = try {
+        startActivity(
+            Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, BadgeService.component(packageName).flattenToString()),
+        )
+    } catch (e: ActivityNotFoundException) {
+        Log.w("Muryo", "Sem a tela do app; abre a lista", e)
+        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
 
     private fun makeDefault() {

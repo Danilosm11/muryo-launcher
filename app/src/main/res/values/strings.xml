@@ -143,4 +143,13 @@
     <string name="import_settings_done">Opções importadas</string>
     <string name="export_done">Opções exportadas</string>
     <string name="export_failed">Não foi possível exportar as opções</string>
+    <string name="hide_app">Esconder da gaveta</string>
+    <string name="app_hidden">App escondido. Para mostrar de novo: Configurações, Gaveta</string>
+    <string name="hidden_apps">Apps escondidos</string>
+    <string name="hidden_none">Para esconder um app, segure-o na gaveta.</string>
+    <string name="hidden_hint">Toque em um app para ele voltar à gaveta.</string>
+    <string name="has_notification">Com notificação</string>
+    <string name="badges">Bolinha de notificação</string>
+    <string name="badges_hint">O Android pede para você dar acesso às notificações. O Muryo só vê quais apps têm alguma.</string>
+    <string name="shortcut_failed">Não foi possível abrir este atalho</string>
 </resources>

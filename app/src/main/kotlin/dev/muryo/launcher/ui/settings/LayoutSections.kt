@@ -3,6 +3,7 @@ package dev.muryo.launcher.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.muryo.launcher.R
+import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AnimationSpeed
 import dev.muryo.launcher.settings.COLUMN_RANGE
 import dev.muryo.launcher.settings.ClockColor
@@ -55,7 +56,7 @@ fun HomeSection(settings: MuryoSettings, onUpdate: SettingsUpdate) {
 }
 
 @Composable
-fun DrawerSection(settings: MuryoSettings, onUpdate: SettingsUpdate) {
+fun DrawerSection(settings: MuryoSettings, onUpdate: SettingsUpdate, apps: List<AppEntry> = emptyList()) {
     val drawer = settings.drawer
     fun change(f: (DrawerSettings) -> DrawerSettings) = onUpdate { it.copy(drawer = f(it.drawer)) }
 
@@ -84,6 +85,11 @@ fun DrawerSection(settings: MuryoSettings, onUpdate: SettingsUpdate) {
         ICON_SIZE_RANGE.first.toFloat()..ICON_SIZE_RANGE.last.toFloat(),
         format = { "${it.roundToInt()} dp" },
     ) { size -> change { it.copy(iconSizeDp = size.roundToInt()) } }
+
+    val hidden = apps.filter { it.key in settings.hiddenApps }
+    Heading(stringResource(R.string.hidden_apps))
+    Hint(stringResource(if (hidden.isEmpty()) R.string.hidden_none else R.string.hidden_hint))
+    for (app in hidden) ActionRow(app.label) { onUpdate { it.copy(hiddenApps = it.hiddenApps - app.key) } }
 }
 
 @Composable

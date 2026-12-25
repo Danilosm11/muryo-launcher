@@ -100,6 +100,7 @@ sealed interface DrawerEvent {
     data class Picked(val ref: SlotRef, val key: AppKey) : DrawerEvent
     data class AddTo(val slots: Slots, val key: AppKey) : DrawerEvent
     data class Info(val key: AppKey) : DrawerEvent
+    data class Hide(val key: AppKey) : DrawerEvent
     data class Uninstall(val key: AppKey) : DrawerEvent
 }
 
@@ -212,10 +213,13 @@ fun DrawerScreen(
         val chosen = settings.drawer
         if (chosen.layout == DrawerLayout.LIST) chosen else chosen.copy(iconSizeDp = fittingIcon(chosen.iconSizeDp, room, chosen.columns))
     }
-    val results = remember(state.query, index, lastOpened) {
+    val mode = state.mode
+    val hidden = if (mode is DrawerMode.Browse) settings.hiddenApps else emptySet()
+    val results = remember(state.query, index, lastOpened, hidden) {
         Trace.beginSection("search.filter")
         try {
-            index.query(state.query, lastOpened)
+            val found = index.query(state.query, lastOpened)
+            if (hidden.isEmpty()) found else found.filter { it.key !in hidden }
         } finally {
             Trace.endSection()
         }
@@ -226,7 +230,6 @@ fun DrawerScreen(
         val cookie = state.query.hashCode()
         view.viewTreeObserver.registerFrameCommitCallback { Trace.endAsyncSection(KEY_TO_FRAME, cookie) }
     }
-    val mode = state.mode
     val choose: (AppKey) -> Unit = { key ->
         onEvent(if (mode is DrawerMode.Pick) DrawerEvent.Picked(mode.ref, key) else DrawerEvent.Launch(key))
     }
@@ -376,12 +379,14 @@ private fun AppCell(
             ItemMenu(
                 open = true,
                 onDismiss = { menu = false },
+                app = key,
                 items = buildList {
                     add(MenuItem(stringResource(R.string.add_to_dock)) { addTo(Slots.DOCK, key) })
                     if (rowAvailable) {
                         add(MenuItem(stringResource(R.string.add_to_row)) { addTo(Slots.ROW, key) })
                         add(MenuItem(stringResource(R.string.add_to_home)) { addTo(Slots.GRID, key) })
                     }
+                    add(MenuItem(stringResource(R.string.hide_app)) { onEvent(DrawerEvent.Hide(key)) })
                     add(MenuItem(stringResource(R.string.app_info)) { onEvent(DrawerEvent.Info(key)) })
                     add(MenuItem(stringResource(R.string.uninstall), alert = true) { onEvent(DrawerEvent.Uninstall(key)) })
                 },
@@ -397,7 +402,7 @@ private fun Modifier.spoken(app: AppEntry, labelShown: Boolean) =
 @Composable
 private fun GridItem(app: AppEntry, drawer: DrawerSettings) {
     Column(
-        Modifier.fillMaxWidth().spoken(app, labelShown = drawer.showLabels),
+        Modifier.fillMaxWidth().spoken(app, labelShown = drawer.showLabels).spokenBadge(app.key),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AppIcon(app.key, drawer.iconSizeDp)
@@ -413,7 +418,7 @@ private fun GridItem(app: AppEntry, drawer: DrawerSettings) {
 
 @Composable
 private fun ListItem(app: AppEntry, drawer: DrawerSettings) {
-    Row(Modifier.fillMaxWidth().spoken(app, labelShown = true).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().spoken(app, labelShown = true).spokenBadge(app.key).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(app.key, drawer.iconSizeDp)
         Text(
             app.label, Modifier.padding(start = 16.dp),

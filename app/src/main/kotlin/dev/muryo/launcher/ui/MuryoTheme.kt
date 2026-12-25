@@ -169,7 +169,7 @@ fun AppIcon(key: AppKey, sizeDp: Int) {
     if (icon == null && loader != null) {
         LaunchedEffect(key, style, version) { icon = loader.load(key, style) }
     }
-    Box(Modifier.size(sizeDp.dp)) {
+    Box(Modifier.size(sizeDp.dp).badge(key)) {
         icon?.let { Image(it, contentDescription = null, Modifier.size(sizeDp.dp)) }
     }
 }

@@ -1,5 +1,7 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.apps.AppShortcut
+import dev.muryo.launcher.apps.AppOwner
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.requestFocus
@@ -327,5 +329,78 @@ class DrawerScreenTest {
         rule.onNodeWithText("Mapas").performTouchInput { longClick() }
         rule.onNodeWithText("Adicionar à tela inicial").performClick()
         assertEquals(listOf<DrawerEvent>(DrawerEvent.AddTo(Slots.GRID, entry("Mapas").key)), events)
+    }
+
+    private fun hold(label: String) = rule.onNodeWithText(label).performTouchInput { longClick() }
+
+    @Test
+    fun appEscondidoSomeDaListaEDaBusca() {
+        settings = settings.copy(hiddenApps = setOf(entry("Mapas").key))
+        show()
+        assertTrue(shown("Notas") && !shown("Mapas"))
+        type("map")
+        rule.onNodeWithText("Nenhum app encontrado").assertIsDisplayed()
+    }
+
+    @Test
+    fun escolhendoParaUmLugarOsEscondidosAparecem() {
+        settings = settings.copy(hiddenApps = setOf(entry("Mapas").key))
+        show(DrawerMode.Pick(SlotRef(Slots.DOCK, 0)))
+        assertTrue(shown("Mapas"))
+    }
+
+    @Test
+    fun menuEscondeOApp() {
+        show()
+        hold("Mapas")
+        rule.onNodeWithText("Esconder da gaveta").performClick()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.Hide(entry("Mapas").key)), events)
+    }
+
+    private fun showWith(host: ShortcutHost) {
+        state.show()
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalShortcuts provides host) {
+                MuryoTheme(settings, null, null) {
+                    DrawerScreen(state, settings, SearchIndex(sortApps(entries)), entries.associateBy { it.key }, emptyMap(), onEvent = { events += it })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun menuMostraEAbreOsAtalhosDoApp() {
+        val opened = mutableListOf<Pair<AppKey, String>>()
+        showWith(ShortcutHost({ List(9) { AppShortcut("id$it", "Atalho $it") } }) { key, id -> opened += key to id })
+        hold("Mapas")
+        rule.onNodeWithText("Atalho 3").assertExists()
+        // Só os primeiros: o menu ainda precisa caber na tela.
+        rule.onNodeWithText("Atalho 4").assertDoesNotExist()
+        rule.onNodeWithText("Atalho 1").performClick()
+        assertEquals(listOf(entry("Mapas").key to "id1"), opened)
+    }
+
+    @Test
+    fun atalhosQueDemoramNaoSeguramOMenu() {
+        showWith(ShortcutHost({ kotlinx.coroutines.awaitCancellation() }) { _, _ -> })
+        hold("Mapas")
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText("Informações do app").assertIsDisplayed()
+    }
+
+    @Test
+    fun talkBackDizQueHaNotificacao() {
+        val badges = mutableStateOf(setOf(AppOwner("Mapas", 0)))
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalBadges provides badges) {
+                MuryoTheme(settings, null, null) {
+                    DrawerScreen(state, settings, SearchIndex(sortApps(entries)), entries.associateBy { it.key }, emptyMap(), onEvent = {})
+                }
+            }
+        }
+        val told = androidx.compose.ui.test.hasStateDescription("Com notificação")
+        rule.onNode(told and androidx.compose.ui.test.hasText("Mapas")).assertExists()
+        rule.runOnIdle { badges.value = emptySet() }
+        rule.onNode(told).assertDoesNotExist()
     }
 }
