@@ -25,7 +25,7 @@ fi
 [[ -f "$keys/linhagem" ]] || "$signer" rotate --out "$keys/linhagem" --old-signer "${old[@]}" --new-signer "${new[@]}"
 
 [[ "${1:-}" == --nova-chave ]] && shift
-./gradlew :app:assembleRelease "$@"
+scripts/gradle.sh :app:assembleRelease "$@"
 version="$(sed -n 's/^val appVersion = "\(.*\)"/\1/p' app/build.gradle.kts)"
 apk="app/build/outputs/apk/release/muryo-launcher-$version-release.apk"
 "$signer" sign --lineage "$keys/linhagem" "${old[@]}" --next-signer "${new[@]}" "$apk"
