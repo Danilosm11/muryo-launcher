@@ -57,39 +57,45 @@ internal fun Scene.galaxy() {
     }
 }
 
-/** Galaxy Metro: o espaço chapado, com planetas, órbitas e um foguete. */
+/** Galaxy Metro: o espaço chapado, com um planeta inteiro no canto e faixas embaixo. */
 internal fun Scene.orbits() {
     fill(ink(0x1C1344), ink(0x211752), ink(0x140E36))
-    listOf(0x2B1F68, 0x221958, 0x32257A, 0x271C60).forEachIndexed { i, rgb -> disc(w * 0.93f, h * 0.17f, w * (0.60f - i * 0.13f), ink(rgb)) }
-    for ((tilt, size) in listOf(-24f to 0.92f, -24f to 1.22f)) {
-        canvas.withRotation(tilt, w * 0.93f, h * 0.17f) { oval(w * 0.93f, h * 0.17f, w * size, w * size * 0.36f, w * 0.004f, ink(0x6E58D8, 0.7f)) }
-    }
+    // O alto à esquerda é do relógio e o meio é dos ícones: ali, só estrelinhas.
     val spots = intArrayOf(0xFFFFFF, 0xFFD23F, 0x27C4F5)
-    repeat(46) {
+    repeat(40) {
         val x = between(0f, w)
-        val y = h * between(0.02f, 0.84f)
-        val arm = w * between(0.004f, 0.012f)
-        val color = ink(spots[random.nextInt(spots.size)], 0.8f)
+        val y = h * between(0.02f, 0.76f)
+        val arm = w * between(0.003f, 0.009f)
+        val color = ink(spots[random.nextInt(spots.size)], 0.6f)
         rect(x - arm, y - arm * 0.22f, x + arm, y + arm * 0.22f, color)
         rect(x - arm * 0.22f, y - arm, x + arm * 0.22f, y + arm, color)
     }
-    // Planeta com anel, na beirada.
-    disc(w * 0.03f, h * 0.55f, w * 0.17f, ink(0xE0318C))
-    disc(w * 0.00f, h * 0.535f, w * 0.10f, ink(0xF0519F))
-    canvas.withRotation(-18f, w * 0.03f, h * 0.55f) { oval(w * 0.03f, h * 0.55f, w * 0.27f, w * 0.07f, w * 0.022f, ink(0xFFD23F)) }
-    for ((x, y, r, rgb) in listOf(Dot(0.99f, 0.56f, 0.060f, 0x27C4F5), Dot(0.82f, 0.74f, 0.032f, 0xFF8A00), Dot(0.11f, 0.19f, 0.040f, 0x27C4F5))) {
-        ring(x * w, y * h, r * w, r * w * 0.28f, ink(rgb))
-        disc(x * w, y * h, r * w * 0.45f, ink(rgb))
-    }
+    planet(w * 0.76f, h * 0.17f, w * 0.11f)
+    disc(w * 0.91f, h * 0.255f, w * 0.022f, ink(0x27C4F5))
     // As faixas passam só embaixo, atrás do dock.
     stripe(0.800f, 0x27C4F5)
     stripe(0.824f, 0xE0318C)
     stripe(0.848f, 0xFFD23F)
-    rocket(w * 0.74f, h * 0.855f, w * 0.17f)
     hill(0.905f, 0.012f, 0.30f, 0x6C53D6, 0x432F9C, fade = 0.09f)
     for ((x, y, r) in listOf(Triple(0.12f, 0.945f, 0.06f), Triple(0.46f, 0.970f, 0.035f), Triple(0.84f, 0.950f, 0.08f))) {
         fillOval(w * x, h * y, w * r, w * r * 0.34f, ink(0x3A2886))
     }
+}
+
+/** Um planeta com o anel passando por trás e pela frente. */
+private fun Scene.planet(x: Float, y: Float, r: Float) {
+    fun ringHalf(start: Float) = canvas.withRotation(-18f, x, y) {
+        val path = Path().apply { addArc(x - r * 1.65f, y - r * 0.45f, x + r * 1.65f, y + r * 0.45f, start, 180f) }
+        line(path, r * 0.13f, ink(0xFFD23F))
+    }
+    ringHalf(180f)
+    disc(x, y, r, ink(0xE0318C))
+    canvas.withSave {
+        clipPath(Path().apply { addCircle(x, y, r, Path.Direction.CW) })
+        disc(x - r * 0.28f, y - r * 0.30f, r * 0.85f, ink(0xF0519F))
+        disc(x - r * 0.40f, y - r * 0.42f, r * 0.20f, ink(0xF77CB6))
+    }
+    ringHalf(0f)
 }
 
 /** Angelcore: luz dourada, uma auréola, asas e um mar de nuvens. */
@@ -237,8 +243,6 @@ internal fun Scene.doorInTheSky() {
     for ((x, y, size) in listOf(Triple(0.46f, 0.30f, 0.040f), Triple(0.90f, 0.38f, 0.026f), Triple(0.40f, 0.58f, 0.020f))) bubble(w * x, h * y, w * size)
 }
 
-private data class Dot(val x: Float, val y: Float, val r: Float, val rgb: Int)
-
 private fun Scene.stars(count: Int, down: Float, colors: IntArray) = repeat(count) {
     disc(between(0f, w), h * between(0.01f, down), w * between(0.0010f, 0.0038f), ink(colors[random.nextInt(colors.size)], between(0.3f, 0.95f)))
 }
@@ -309,37 +313,6 @@ private fun Scene.stripe(at: Float, rgb: Int) {
         close()
     }
     shape(path, ink(rgb))
-}
-
-/** Em pé, um pouco inclinado; [size] é a altura. */
-private fun Scene.rocket(x: Float, y: Float, size: Float) = canvas.withRotation(24f, x, y) {
-    val half = size * 0.17f
-    val flame = Path().apply {
-        moveTo(x - half * 0.6f, y + size * 0.30f)
-        lineTo(x, y + size * 0.68f)
-        lineTo(x + half * 0.6f, y + size * 0.30f)
-        close()
-    }
-    shape(flame, ink(0xFF8A00))
-    for (side in listOf(-1f, 1f)) {
-        val fin = Path().apply {
-            moveTo(x + side * half * 0.8f, y + size * 0.02f)
-            lineTo(x + side * half * 2.0f, y + size * 0.36f)
-            lineTo(x + side * half * 0.6f, y + size * 0.30f)
-            close()
-        }
-        shape(fin, ink(0xE0318C))
-    }
-    val body = Path().apply {
-        moveTo(x, y - size * 0.50f)
-        cubicTo(x + half * 1.45f, y - size * 0.25f, x + half * 1.15f, y + size * 0.15f, x + half * 0.7f, y + size * 0.32f)
-        lineTo(x - half * 0.7f, y + size * 0.32f)
-        cubicTo(x - half * 1.15f, y + size * 0.15f, x - half * 1.45f, y - size * 0.25f, x, y - size * 0.50f)
-        close()
-    }
-    shape(body, ink(0xFFFFFF))
-    disc(x, y - size * 0.14f, half * 0.55f, ink(0x1C1344))
-    disc(x, y - size * 0.14f, half * 0.40f, ink(0x27C4F5))
 }
 
 /** Um leque de penas a partir de um ombro, para a direita; [first] é o ângulo da mais alta e [step], o passo até a seguinte. */
