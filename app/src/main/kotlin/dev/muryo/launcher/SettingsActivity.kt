@@ -233,9 +233,12 @@ class SettingsActivity : ComponentActivity() {
                         val pickers by produceState<List<WallpaperPicker>?>(null, iconVersion) {
                             value = WallpaperPickers(this@SettingsActivity).installed()
                         }
-                        WallpaperSection(settings, update, pickers) {
-                            startActivity(Intent(this@SettingsActivity, WallpaperActivity::class.java))
-                        }
+                        val wallpaper = Intent(this@SettingsActivity, WallpaperActivity::class.java)
+                        WallpaperSection(
+                            settings, update, pickers,
+                            onChange = { startActivity(wallpaper) },
+                            onFactory = { startActivity(Intent(wallpaper).putExtra(WallpaperActivity.EXTRA_FACTORY, true)) },
+                        )
                     }
                     Section.THEME -> Unit
                 }

@@ -52,6 +52,21 @@ class WallpaperActivityTest {
         waitFor("sobrou cópia") { second.get().copies().size == 1 }
     }
 
+    private fun WallpaperActivity.keeps(bytes: ByteArray) {
+        val open: () -> java.io.InputStream? = { bytes.inputStream() }
+        WallpaperActivity::class.java.getDeclaredMethod("keep", Function0::class.java).apply { isAccessible = true }.invoke(this, open)
+    }
+
+    @Test
+    fun imagemDeFabricaEhCopiadaParaAPrevia() {
+        val intent = android.content.Intent(androidx.test.core.app.ApplicationProvider.getApplicationContext(), WallpaperActivity::class.java)
+            .putExtra(WallpaperActivity.EXTRA_FACTORY, true)
+        val screen = Robolectric.buildActivity(WallpaperActivity::class.java, intent).create()
+        screen.get().keeps(png)
+        waitFor("a imagem não chegou") { screen.get().copies().any { it.length() == png.size.toLong() } }
+        assertTrue(!screen.get().isFinishing)
+    }
+
     @Test
     fun copiasEsquecidasSaoApagadas() {
         val old = Robolectric.buildActivity(WallpaperActivity::class.java).get()

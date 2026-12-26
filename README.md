@@ -17,7 +17,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.9-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.10-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
@@ -57,6 +57,8 @@ Um tema é um arquivo `.ron` do COSMIC. O Muryo lê também um campo só dele, q
 - Segure um espaço vazio e toque em "Adicionar widget"; segure o widget para mover, mudar o tamanho ou remover.
 - No alto de "Adicionar widget" ficam os do Muryo: relógio, relógio de ponteiros, cronômetro, bateria e data, cada um em
   seis estilos (do tema, Material, Aero, Neon, Retrô e só letras). Segure um deles para mudar o estilo depois.
+- Em Configurações, Wallpaper, "Wallpapers do celular" mostra os que vieram no aparelho: o padrão do Android e os do
+  fabricante que o celular deixa outros apps lerem.
 - Cinco temas especiais já vêm prontos, cada um com um wallpaper próprio: Frutiger Aero, Aero, Frutiger Metro, Retrô e
   Catppuccin Mocha. Toque em um para ver e escolher se quer o wallpaper junto ou só as cores.
 - Segure um espaço vazio e toque em "Bloquear a tela inicial" para nada sair do lugar sem querer.

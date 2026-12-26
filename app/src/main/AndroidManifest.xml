@@ -33,6 +33,14 @@
         <intent>
             <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
         </intent>
+        <!-- Wallpapers de fábrica: o pacote da Samsung, o jeito do Android de um fabricante declarar os dele e o app de wallpaper do celular. -->
+        <package android:name="com.samsung.android.wallpaper.res" />
+        <intent>
+            <action android:name="com.android.launcher3.action.PARTNER_CUSTOMIZATION" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_WALLPAPER" />
+        </intent>
     </queries>
 
     <application

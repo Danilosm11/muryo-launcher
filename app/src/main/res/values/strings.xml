@@ -273,4 +273,11 @@
     <string name="only_colors">Só as cores</string>
     <string name="with_wallpaper_hint">O wallpaper entra no lugar do atual, só na tela inicial.</string>
     <string name="wallpaper_failed">Não foi possível trocar o wallpaper</string>
+    <string name="factory_wallpapers">Wallpapers do celular</string>
+    <string name="factory_wallpapers_hint">Os que vieram no aparelho</string>
+    <string name="factory_android">Padrão do Android</string>
+    <string name="factory_from">Da %1$s</string>
+    <string name="factory_number">Wallpaper %1$d</string>
+    <string name="factory_open">Abrir %1$s</string>
+    <string name="factory_none">Este celular não entrega os wallpapers dele para outros apps.</string>
 </resources>

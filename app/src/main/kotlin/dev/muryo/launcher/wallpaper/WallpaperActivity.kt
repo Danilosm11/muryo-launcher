@@ -2,6 +2,7 @@ package dev.muryo.launcher.wallpaper
 
 import android.app.WallpaperManager
 import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
@@ -12,6 +13,7 @@ import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
@@ -65,10 +67,12 @@ import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.ui.LocalColors
 import dev.muryo.launcher.ui.MuryoTheme
 import dev.muryo.launcher.ui.darkBarIcons
+import dev.muryo.launcher.ui.settings.ActionRow
 import dev.muryo.launcher.ui.settings.PickerList
 import dev.muryo.launcher.ui.themedPanel
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -83,6 +87,7 @@ class WallpaperActivity : ComponentActivity() {
         data object Waiting : Step
         data class Choose(val pickers: List<WallpaperPicker>) : Step
         class Frame(val image: Bitmap, val light: Boolean) : Step
+        data class Factory(val images: List<FactoryWallpaper>, val apps: List<WallpaperPicker>) : Step
     }
 
     private val app get() = application as MuryoApp
@@ -95,6 +100,10 @@ class WallpaperActivity : ComponentActivity() {
     /** Imagem ainda sendo copiada. */
     private var source: Uri? = null
     private var pickerOpen = false
+
+    /** Se a pessoa está nos wallpapers do celular. */
+    private var factory = false
+    private val factoryWallpapers by lazy { FactoryWallpapers(this) }
 
     private val pick = registerForActivityResult(StartActivityForResult()) { result ->
         pickerOpen = false
@@ -115,10 +124,12 @@ class WallpaperActivity : ComponentActivity() {
         pickerOpen = savedInstanceState?.getBoolean(PICKER_OPEN) == true
         copy = savedInstanceState?.getString(COPY)?.let { File(cacheDir, it) }
         val unfinished = savedInstanceState?.getString(SOURCE)?.let(Uri::parse)
+        factory = savedInstanceState?.getBoolean(FACTORY) ?: intent.getBooleanExtra(EXTRA_FACTORY, false)
         setContent { Root() }
         when {
             copy != null -> lifecycleScope.launch { showCopy() }
             unfinished != null -> receive(unfinished)
+            factory -> showFactory()
             !pickerOpen -> lifecycleScope.launch { start() }
         }
     }
@@ -128,6 +139,7 @@ class WallpaperActivity : ComponentActivity() {
         outState.putBoolean(PICKER_OPEN, pickerOpen)
         outState.putString(COPY, copy?.name)
         outState.putString(SOURCE, source?.toString())
+        outState.putBoolean(FACTORY, factory)
     }
 
     override fun onDestroy() {
@@ -165,15 +177,40 @@ class WallpaperActivity : ComponentActivity() {
         lifecycleScope.launch { step = Step.Choose(pickers.installed()) }
     }
 
-    private fun receive(uri: Uri) {
+    private fun showFactory() {
+        factory = true
         step = Step.Waiting
+        lifecycleScope.launch { step = Step.Factory(factoryWallpapers.all(), factoryWallpapers.systemApps()) }
+    }
+
+    /** O app do celular aplica o wallpaper sozinho: o Muryo sai da frente. */
+    private fun openSystemApp(picker: WallpaperPicker) {
+        try {
+            startActivity(Intent(picker.action).setComponent(picker.component))
+            finish()
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "App de wallpaper não abriu", e)
+            toast(R.string.open_failed)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "App de wallpaper recusou", e)
+            toast(R.string.open_failed)
+        }
+    }
+
+    private fun receive(uri: Uri) {
         source = uri
+        keep { contentResolver.openInputStream(uri) }
+    }
+
+    /** Copia a imagem de [open] e mostra a prévia. */
+    private fun keep(open: () -> InputStream?) {
+        step = Step.Waiting
         lifecycleScope.launch {
             // Um arquivo por escolha: uma cópia interrompida não estraga a seguinte.
             val target = File(cacheDir, "$PREFIX${UUID.randomUUID()}")
             var done = false
             try {
-                done = copyTo(target, uri)
+                done = copyTo(target, open)
             } finally {
                 if (!done) target.delete()
             }
@@ -184,9 +221,9 @@ class WallpaperActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun copyTo(target: File, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun copyTo(target: File, open: () -> InputStream?): Boolean = withContext(Dispatchers.IO) {
         try {
-            val input = contentResolver.openInputStream(uri) ?: throw IOException("Sem conteúdo")
+            val input = open() ?: throw IOException("Sem conteúdo")
             input.use { from -> target.outputStream().use { from.copyTo(it) } }
             true
         } catch (e: IOException) {
@@ -279,7 +316,20 @@ class WallpaperActivity : ComponentActivity() {
                 when (val now = step) {
                     Step.Waiting -> CircularProgressIndicator()
                     is Step.Choose -> Choose(now.pickers)
-                    is Step.Frame -> Frame(now.image)
+                    is Step.Frame -> {
+                        // Dos wallpapers do celular, voltar escolhe outro em vez de sair.
+                        BackHandler(enabled = factory) {
+                            val old = copy
+                            copy = null
+                            app.scope.launch(Dispatchers.IO) { old?.delete() }
+                            showFactory()
+                        }
+                        Frame(now.image)
+                    }
+                    is Step.Factory -> FactoryScreen(
+                        now.images, now.apps, onImage = { keep(it.open) }, onApp = ::openSystemApp,
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                    )
                 }
             }
         }
@@ -292,6 +342,7 @@ class WallpaperActivity : ComponentActivity() {
                 stringResource(R.string.which_wallpaper_app), Modifier.padding(20.dp),
                 color = Color(LocalColors.current.text), style = MaterialTheme.typography.titleLarge,
             )
+            ActionRow(stringResource(R.string.factory_wallpapers), stringResource(R.string.factory_wallpapers_hint), onClick = ::showFactory)
             PickerList(list, selected = null) { picker ->
                 app.updateSettings { it.copy(wallpaperPicker = picker.id) }
                 open(picker)
@@ -351,12 +402,15 @@ class WallpaperActivity : ComponentActivity() {
         }
     }
 
-    private companion object {
-        const val TAG = "Muryo"
-        const val PICKER_OPEN = "seletorAberto"
-        const val COPY = "copia"
-        const val SOURCE = "origem"
-        const val PREFIX = "wallpaper-"
-        const val FORGOTTEN_MS = 24 * 60 * 60 * 1000L
+    companion object {
+        /** Abre direto nos wallpapers do celular. */
+        const val EXTRA_FACTORY = "fabrica"
+        private const val FACTORY = "nosDeFabrica"
+        private const val TAG = "Muryo"
+        private const val PICKER_OPEN = "seletorAberto"
+        private const val COPY = "copia"
+        private const val SOURCE = "origem"
+        private const val PREFIX = "wallpaper-"
+        private const val FORGOTTEN_MS = 24 * 60 * 60 * 1000L
     }
 }

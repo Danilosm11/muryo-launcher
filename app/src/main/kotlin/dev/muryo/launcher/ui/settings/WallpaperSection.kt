@@ -13,8 +13,10 @@ fun WallpaperSection(
     onUpdate: SettingsUpdate,
     pickers: List<WallpaperPicker>?,
     onChange: () -> Unit,
+    onFactory: () -> Unit = {},
 ) {
     ActionRow(stringResource(R.string.change_wallpaper), onClick = onChange)
+    ActionRow(stringResource(R.string.factory_wallpapers), stringResource(R.string.factory_wallpapers_hint), onClick = onFactory)
     Heading(stringResource(R.string.wallpaper_app))
     PickerList(pickers, settings.wallpaperPicker) { picker -> onUpdate { it.copy(wallpaperPicker = picker.id) } }
 }
