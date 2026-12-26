@@ -55,6 +55,10 @@ class SettingsStore(private val file: File, scope: CoroutineScope) {
     /** Se as opções já se perderam uma vez: as fontes delas não podem ser tratadas como sobra. */
     val lostOnce: Boolean get() = unreadable.exists()
 
+    /** Se as opções se perderam nesta abertura. */
+    @Volatile var lostNow = false
+        private set
+
     /** Se o Muryo acabou de ser instalado: nada foi gravado, nem veio de um backup. */
     fun brandNew(): Boolean = !file.exists() && !unreadable.exists()
 
@@ -62,8 +66,10 @@ class SettingsStore(private val file: File, scope: CoroutineScope) {
         serializer = JsonSerializer(MuryoSettings.serializer(), MuryoSettings()),
         corruptionHandler = ReplaceFileCorruptionHandler {
             Log.w("Muryo", "Opções ilegíveis", it)
+            lostNow = true
             try {
-                file.copyTo(unreadable, overwrite = true)
+                // Uma perda seguinte costuma ter menos: a cópia mais completa fica.
+                if (!unreadable.exists() || file.length() >= unreadable.length()) file.copyTo(unreadable, overwrite = true)
             } catch (e: IOException) {
                 Log.w("Muryo", "Cópia não feita", e)
             }

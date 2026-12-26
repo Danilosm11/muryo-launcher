@@ -17,7 +17,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.7-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.8-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
@@ -64,7 +64,7 @@ Um tema é um arquivo `.ron` do COSMIC. O Muryo lê também um campo só dele, q
 - Para levar um app da gaveta à tela inicial, arraste até o lugar da busca.
 - Segure um app na gaveta para escondê-lo. Para mostrar de novo: Configurações, Gaveta.
 - Em Configurações, "Exportar opções" guarda tudo num arquivo, menos os widgets de outros apps.
-- Em Configurações, Gestos, escolha o que fazem dois toques e deslizar para baixo: notificações, apagar a tela, busca, um app...
+- Em Configurações, Gestos, escolha o que fazem dois toques e deslizar para baixo: notificações, apagar a tela, busca, um app... Se o Android não deixar ligar a permissão de apagar a tela, abra Apps, Muryo Launcher, o menu ⋮ e toque em Permitir configurações restritas.
   Apagar a tela pede uma permissão de acessibilidade, usada só para isso.
 - Deslize para cima para abrir a gaveta; toque na busca para já digitar.
 - Se o launcher falhar duas vezes ao abrir, ele entra no modo seguro sem apagar as suas opções,

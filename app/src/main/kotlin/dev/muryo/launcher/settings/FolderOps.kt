@@ -29,9 +29,9 @@ fun HomeSettings.renameFolder(id: String, name: String): HomeSettings =
     folder(id)?.let { withFolder(it.copy(name = name.trim())) } ?: this
 
 /** Tira [key] da pasta. Com um app só, a pasta vira esse app; sem nenhum, some. */
-fun HomeSettings.takeOut(id: String, key: AppKey): HomeSettings {
+fun HomeSettings.takeOut(id: String, key: AppKey, installed: Set<AppKey> = emptySet()): HomeSettings {
     val folder = folder(id) ?: return this
-    val left = folder.apps - key
+    val left = folder.apps.filterNot { installed.same(it, key) }
     if (left.size > 1) return withFolder(folder.copy(apps = left))
     fun List<AppKey?>.replaced() = map { if (it == folderKey(id)) left.firstOrNull() else it }
     return copy(
@@ -43,16 +43,23 @@ fun HomeSettings.takeOut(id: String, key: AppKey): HomeSettings {
 /** Tira [key] da pasta e o põe num lugar livre perto dela ou, sem lugar ali, na tela. */
 fun HomeSettings.takeOutToHome(id: String, key: AppKey, installed: Set<AppKey>): HomeSettings {
     val near = Slots.entries.firstOrNull { folderKey(id) in visible(it) } ?: return this
-    val out = takeOut(id, key)
-    return listOf(near, Slots.GRID).firstNotNullOfOrNull { slots -> out.firstFree(slots, installed)?.let { out.put(SlotRef(slots, it), key) } } ?: out
+    val out = takeOut(id, key, installed)
+    for (slots in listOf(near, Slots.GRID)) {
+        when (val place = out.placeFor(slots, installed.current(key) ?: key, installed)) {
+            AddPlace.Already -> return out
+            is AddPlace.At -> return out.put(SlotRef(slots, place.index), key)
+            AddPlace.Full -> Unit
+        }
+    }
+    return out
 }
 
 /**
- * Solta [key] em [to], vindo de um lugar ([from]), de uma pasta ([folder]) ou da gaveta.
+ * Solta [saved] em [to], vindo de um lugar ([from]), de uma pasta ([folder]) ou da gaveta.
  * Sobre uma pasta, entra nela; sobre um app com [join], os dois formam a pasta [newId]; senão, vale [drop].
  */
 fun HomeSettings.dropOn(
-    key: AppKey,
+    saved: AppKey,
     from: SlotRef?,
     folder: String?,
     to: SlotRef,
@@ -60,15 +67,17 @@ fun HomeSettings.dropOn(
     installed: Set<AppKey>,
     newId: String,
 ): HomeSettings {
-    val there = visible(to.slots).getOrNull(to.index)?.takeIf { installed.current(it) != null }
+    // Uma pasta pode guardar o app com a activity de antes de uma atualização.
+    val key = installed.current(saved) ?: saved
+    val there = visible(to.slots).getOrNull(to.index)?.takeIf { present(it, installed) != null }
     if (from == to || (to.slots == Slots.GRID && to.index in covered) || (folder != null && there?.folderId == folder)) return this
-    val lifted = if (folder != null) takeOut(folder, key) else this
-    if (key.folderId != null || there == null || there == key || (there.folderId == null && !join)) {
-        val alone = there != null && there != key && visible(to.slots).none { it != null && installed.current(it) == key }
+    val lifted = if (folder != null) takeOut(folder, key, installed) else this
+    if (key.folderId != null || there == null || installed.same(there, key) || (there.folderId == null && !join)) {
+        val alone = there != null && !installed.same(there, key) && visible(to.slots).none { it != null && installed.current(it) == key }
         if (folder != null && alone && lifted.firstFree(to.slots, installed) == null) {
             // Sem lugar para quem estava ali, os dois trocam: ele vai para a pasta.
             val kept = folder(folder) ?: return this
-            return put(to, key).withFolder(kept.copy(apps = kept.apps.map { if (it == key) there else it }.filterNotNull().distinct()))
+            return put(to, key).withFolder(kept.copy(apps = kept.apps.map { if (installed.same(it, key)) there else it }.filterNotNull().distinct()))
         }
         return lifted.drop(key, from, to, installed)
     }
@@ -81,13 +90,14 @@ fun HomeSettings.dropOn(
     return if (origin != null) joined.put(origin, null) else joined
 }
 
-/** Remove pastas que não estão em nenhum lugar e lugares cuja pasta não existe. */
+/** Remove pastas vazias ou que não estão em nenhum lugar, pastas dentro de pastas e lugares cuja pasta não existe. */
 internal fun HomeSettings.withoutLooseFolders(): HomeSettings {
-    val known = folders.mapTo(HashSet()) { it.id }
+    val whole = folders.map { folder -> folder.copy(apps = folder.apps.filter { it.folderId == null }) }.filter { it.apps.isNotEmpty() }
+    val known = whole.mapTo(HashSet()) { it.id }
     fun List<AppKey?>.checked() = map { key -> key?.takeIf { it.folderId == null || it.folderId in known } }
     val used = (dockApps.orEmpty() + rowApps + gridApps).mapNotNullTo(HashSet()) { it?.folderId }
     return copy(
         dockApps = dockApps?.checked(), rowApps = rowApps.checked(), gridApps = gridApps.checked(),
-        folders = folders.filter { it.id in used }.distinctBy { it.id },
+        folders = whole.filter { it.id in used }.distinctBy { it.id },
     )
 }

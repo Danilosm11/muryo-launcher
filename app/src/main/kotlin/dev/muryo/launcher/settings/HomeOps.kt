@@ -37,7 +37,7 @@ fun HomeSettings.move(ref: SlotRef, delta: Int): HomeSettings {
 
 /** Quantas páginas mostrar: até a última com alguma coisa que ainda esteja instalada. */
 fun HomeSettings.pages(installed: Set<AppKey>): Int {
-    val last = gridApps.take(GRID_SLOTS).indexOfLast { it != null && installed.current(it) != null }
+    val last = gridApps.take(GRID_SLOTS).indexOfLast { it != null && present(it, installed) != null }
     return maxOf(last, widgets.maxOfOrNull { it.at } ?: 0, 0) / PAGE_SLOTS + 1
 }
 
@@ -45,14 +45,24 @@ fun HomeSettings.pages(installed: Set<AppKey>): Int {
 fun Set<AppKey>.current(key: AppKey): AppKey? =
     if (key in this || key.folderId != null) key else filter { it.packageName == key.packageName && it.userSerial == key.userSerial }.singleOrNull()
 
-/** O que [saved] é hoje, sem o que foi desinstalado. */
-fun Set<AppKey>.allCurrent(saved: Set<AppKey>): Set<AppKey> = saved.mapNotNullTo(HashSet()) { current(it) }
+/** Se as duas chaves são o mesmo app, uma delas talvez guardada antes de uma atualização. */
+internal fun Set<AppKey>.same(a: AppKey, b: AppKey): Boolean = a == b || (current(a) ?: a) == (current(b) ?: b)
+
+/** O que [saved] é hoje, sem o que foi desinstalado. O que está em [exact] só vale para aquela entrada do app. */
+fun Set<AppKey>.allCurrent(saved: Set<AppKey>, exact: Set<AppKey> = emptySet()): Set<AppKey> =
+    saved.mapNotNullTo(HashSet()) { if (it in exact) it.takeIf(::contains) else current(it) }
+
+/** Como [current], mas uma pasta só conta enquanto algum app dela está instalado. */
+internal fun HomeSettings.present(key: AppKey, installed: Set<AppKey>): AppKey? {
+    val inside = key.folderId?.let { folder(it) ?: return key } ?: return installed.current(key)
+    return key.takeIf { inside.apps.any { installed.current(it) != null } }
+}
 
 /** Primeira posição vazia ou ocupada por um app que não está instalado. */
 fun HomeSettings.firstFree(slots: Slots, installed: Set<AppKey>): Int? {
     val shown = visible(slots)
     val under = if (slots == Slots.GRID) covered else emptySet()
-    return shown.indices.firstOrNull { i -> i !in under && shown[i].let { it == null || installed.current(it) == null } }
+    return shown.indices.firstOrNull { i -> i !in under && shown[i].let { it == null || present(it, installed) == null } }
 }
 
 private fun HomeSettings.underWidget(slots: Slots, index: Int) = slots == Slots.GRID && index in covered
@@ -78,7 +88,7 @@ fun HomeSettings.drop(key: AppKey, from: SlotRef?, to: SlotRef, installed: Set<A
     val origin = from ?: shown.indexOfFirst { it != null && installed.current(it) == key }
         .takeIf { it >= 0 }?.let { SlotRef(to.slots, it) }
     if (origin == to || underWidget(to.slots, to.index)) return this
-    val there = shown[to.index]?.takeIf { installed.current(it) != null }
+    val there = shown[to.index]?.takeIf { present(it, installed) != null }
     val placed = put(to, key)
     if (origin != null) return placed.put(origin, there)
     val free = there?.let { placed.firstFree(to.slots, installed) } ?: return placed

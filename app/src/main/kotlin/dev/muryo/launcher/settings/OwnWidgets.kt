@@ -8,12 +8,20 @@ enum class OwnKind(val columns: Int, val rows: Int) { CLOCK(2, 1), HANDS(2, 2), 
 /** [THEME] segue o tema do launcher; os outros têm sempre a mesma cara. [MINIMAL] escreve direto no wallpaper. */
 enum class WidgetLook { THEME, MATERIAL, AERO, NEON, RETRO, MINIMAL }
 
-/** Guarda a hora em que começou, para continuar contando com o launcher fechado ou o celular desligado. */
-@Serializable
-data class Stopwatch(val startedAt: Long? = null, val before: Long = 0) {
-    fun elapsed(now: Long): Long = before + (if (startedAt == null) 0 else (now - startedAt).coerceAtLeast(0))
+/** [wall] é a hora do celular, que pode ser mudada; [ticks] só anda para a frente, mas recomeça a cada [boot]. */
+data class Moment(val wall: Long, val ticks: Long = wall, val boot: Int = 0)
 
-    fun toggled(now: Long): Stopwatch = if (startedAt == null) copy(startedAt = now) else Stopwatch(null, elapsed(now))
+/** Continua contando com o launcher fechado. Só depois de religar o celular a conta segue a hora dele. */
+@Serializable
+data class Stopwatch(val startedAt: Long? = null, val before: Long = 0, val ticks: Long? = null, val boot: Int = 0) {
+    fun elapsed(now: Moment): Long {
+        if (startedAt == null) return before
+        val passed = if (ticks != null && boot == now.boot) now.ticks - ticks else now.wall - startedAt
+        return before + passed.coerceAtLeast(0)
+    }
+
+    fun toggled(now: Moment): Stopwatch =
+        if (startedAt == null) copy(startedAt = now.wall, ticks = now.ticks, boot = now.boot) else Stopwatch(before = elapsed(now))
 }
 
 @Serializable
@@ -23,9 +31,9 @@ data class OwnWidget(val kind: OwnKind = OwnKind.CLOCK, val look: WidgetLook = W
 private const val FIRST_OWN_ID = -2
 
 /** `null` se nenhuma página tem espaço. */
-fun HomeSettings.addOwnWidget(kind: OwnKind, look: WidgetLook): HomeSettings? {
+fun HomeSettings.addOwnWidget(kind: OwnKind, look: WidgetLook, installed: Set<AppKey>? = null): HomeSettings? {
     val id = minOf(FIRST_OWN_ID, (widgets.minOfOrNull { it.id } ?: 0) - 1)
-    return addWidget(id, kind.columns, kind.rows)?.changeOwn(id) { OwnWidget(kind, look) }
+    return addWidget(id, kind.columns, kind.rows, installed)?.changeOwn(id) { OwnWidget(kind, look) }
 }
 
 private fun HomeSettings.changeOwn(id: Int, change: (OwnWidget?) -> OwnWidget?): HomeSettings =
@@ -33,7 +41,7 @@ private fun HomeSettings.changeOwn(id: Int, change: (OwnWidget?) -> OwnWidget?):
 
 fun HomeSettings.styleWidget(id: Int, look: WidgetLook): HomeSettings = changeOwn(id) { it?.copy(look = look) }
 
-fun HomeSettings.toggleStopwatch(id: Int, now: Long): HomeSettings = changeOwn(id) { it?.copy(stopwatch = it.stopwatch.toggled(now)) }
+fun HomeSettings.toggleStopwatch(id: Int, now: Moment): HomeSettings = changeOwn(id) { it?.copy(stopwatch = it.stopwatch.toggled(now)) }
 
 fun HomeSettings.resetStopwatch(id: Int): HomeSettings = changeOwn(id) { it?.copy(stopwatch = Stopwatch()) }
 

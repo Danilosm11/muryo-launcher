@@ -51,9 +51,9 @@ data class HomeSettings(
     val widgets: List<HomeWidget> = emptyList(),
 )
 
-/** Se há relógio ou nomes de apps direto sobre o wallpaper. */
+/** Se há relógio, widget ou nomes de apps direto sobre o wallpaper. */
 val HomeSettings.writesOnWallpaper: Boolean
-    get() = clockEnabled || rowEnabled || gridApps.any { it != null }
+    get() = clockEnabled || rowEnabled || gridApps.any { it != null } || widgets.any { it.own?.look == WidgetLook.MINIMAL }
 
 /** Sem nada escrito no wallpaper, a opção some da tela e a cor volta a seguir o wallpaper. */
 val HomeSettings.shownClockColor: ClockColor
@@ -95,7 +95,8 @@ data class MuryoTheme(
     val name: String,
     val colors: ThemeColors,
     val borders: Borders,
-    val origin: ThemeOrigin,
+    /** Uma origem de uma versão mais nova vira esta: sem um padrão, as opções inteiras se perderiam. */
+    val origin: ThemeOrigin = ThemeOrigin.IMPORTED,
     val finish: Finish = Finish(),
 )
 
@@ -173,7 +174,13 @@ val BuiltInThemes = listOf(BuiltInTheme, DarkTheme, LightTheme, FrutigerAeroThem
 
 /** O que se sabe do wallpaper aplicado pelo Muryo; [id] é o número que o sistema deu a ele. */
 @Serializable
-data class KnownWallpaper(val id: Int, val light: Boolean)
+data class KnownWallpaper(
+    val id: Int,
+    /** Atrás do relógio. */
+    val light: Boolean,
+    /** Atrás dos ícones; `null` se foi aplicado por uma versão antiga. */
+    val iconsLight: Boolean? = null,
+)
 
 @Serializable
 data class MuryoSettings(
@@ -194,6 +201,8 @@ data class MuryoSettings(
     val animation: AnimationSpeed = AnimationSpeed.NORMAL,
     /** Fora da gaveta e da busca; na tela inicial continuam onde estão. */
     val hiddenApps: Set<AppKey> = emptySet(),
+    /** Entre os escondidos, os de um pacote com outros ícones: se a entrada sair, os outros não ficam no lugar dela. */
+    val hiddenAlone: Set<AppKey> = emptySet(),
     val iconShape: IconShape = IconShape.AUTO,
     val textShadow: TextShadow = TextShadow.AUTO,
     /** De quase nada (0) a bem forte (1). */
@@ -243,11 +252,17 @@ fun MuryoSettings.sanitized(): MuryoSettings = copy(
     iconSpacing = iconSpacing.coerceIn(0f, 1f),
 )
 
-fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts, knownWallpaper = knownWallpaper, hiddenApps = hiddenApps)
+fun MuryoSettings.resetKeepingLibrary(): MuryoSettings = MuryoSettings(themes = themes, fonts = fonts, knownWallpaper = knownWallpaper, hiddenApps = hiddenApps, hiddenAlone = hiddenAlone)
 
 /** O que o modo seguro mostra: tudo no padrão, menos os apps do dock. */
 fun MuryoSettings.safe(): MuryoSettings =
-    MuryoSettings(home = HomeSettings(dockApps = home.dockApps, folders = home.folders).withoutLooseFolders(), knownWallpaper = knownWallpaper, hiddenApps = hiddenApps)
+    MuryoSettings(home = HomeSettings(dockApps = home.dockApps, folders = home.folders).withoutLooseFolders(), knownWallpaper = knownWallpaper, hiddenApps = hiddenApps, hiddenAlone = hiddenAlone)
+
+/** Tira [key] da gaveta e da busca. */
+fun MuryoSettings.hide(key: AppKey, installed: Set<AppKey>): MuryoSettings {
+    val others = installed.any { it != key && it.packageName == key.packageName && it.userSerial == key.userSerial }
+    return copy(hiddenApps = hiddenApps + key, hiddenAlone = if (others) hiddenAlone + key else hiddenAlone - key)
+}
 
 fun MuryoSettings.withPreset(p: LayoutPreset): MuryoSettings {
     val homeSearch = when (p) {

@@ -31,6 +31,9 @@ class DrawerState {
     var dragging by mutableStateOf(false)
         private set
 
+    /** Se a pessoa está marcando apps para uma pasta. */
+    internal var choosing = false
+
     /** Muda a cada pedido de abrir ou fechar, para a animação recomeçar mesmo com o destino igual. */
     var request by mutableIntStateOf(0)
         private set
@@ -55,6 +58,8 @@ class DrawerState {
 
     /** Fecha sem animação, para quando o launcher já saiu da tela. */
     fun hideNow() {
+        // Apagar a tela no meio da escolha não pode perder o que já foi marcado.
+        if (choosing) return
         hide()
         progress = 0f
         closed()

@@ -1,15 +1,11 @@
 package dev.muryo.launcher.ui
 
-import androidx.compose.ui.text.intl.LocaleList
-import androidx.compose.ui.text.style.Hyphens
-import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +48,9 @@ import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,14 +72,14 @@ private const val PREVIEW = 4
 /** As pastas só com o que está instalado, para as miniaturas. */
 @Composable
 internal fun installedFolders(folders: List<Folder>, apps: Map<AppKey, AppEntry>): List<Folder> =
-    remember(folders, apps) { folders.map { folder -> folder.copy(apps = folder.apps.mapNotNull { apps.keys.current(it) }) } }
+    remember(folders, apps) { folders.map { folder -> folder.copy(apps = folder.apps.mapNotNull { apps.keys.current(it) }.distinct()) } }
 
 /** O que ocupa um lugar: um app instalado ou uma pasta. */
 @Composable
 internal fun entryAt(key: AppKey?, apps: Map<AppKey, AppEntry>): AppEntry? {
     if (key == null) return null
     val folder = key.folderId ?: return apps.keys.current(key)?.let(apps::get)
-    return LocalFolders.current.firstOrNull { it.id == folder }?.let { AppEntry(key, it.name, spoken = it.name.ifEmpty { stringResource(R.string.folder) }) }
+    return LocalFolders.current.firstOrNull { it.id == folder }?.takeIf { it.apps.isNotEmpty() }?.let { AppEntry(key, it.name, spoken = it.name.ifEmpty { stringResource(R.string.folder) }) }
 }
 
 /** Os primeiros apps da pasta, em miniatura. */
@@ -127,6 +128,12 @@ internal fun FolderPanel(
         if (millis == 0) shown.snapTo(target) else shown.animateTo(target, tween(millis, easing = FastOutSlowInEasing))
         if (!open) closed()
     }
+    val drag = LocalHomeDrag.current
+    DisposableEffect(drag) {
+        val cover = { shown.value > 0.5f }
+        drag?.cover = cover
+        onDispose { if (drag?.cover === cover) drag.cover = null }
+    }
     var place by remember { mutableStateOf(Rect.Zero) }
     val colors = LocalColors.current
     val close = stringResource(R.string.close_folder)
@@ -169,7 +176,7 @@ internal fun FolderPanel(
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium,
             )
-            val inside = folder.apps.mapNotNull { key -> apps.keys.current(key)?.let(apps::get)?.let { key to it } }
+            val inside = folder.apps.mapNotNull { key -> apps.keys.current(key)?.let(apps::get)?.let { key to it } }.distinctBy { it.second.key }
             LazyVerticalGrid(
                 GridCells.Fixed(COLUMNS), Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -191,12 +198,13 @@ internal fun FolderPanel(
 private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int, inDrawer: Boolean, onLaunch: (AppKey) -> Unit, onTakeOut: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val drag = LocalHomeDrag.current
+    val held = remember { Held() }
     Column(
-        Modifier.fillMaxWidth().spoken(app, labelShown = true).spokenBadge(app.key).combinedClickable(
+        Modifier.fillMaxWidth().noting(held).spoken(app, labelShown = true).spokenBadge(app.key).combinedClickable(
             onClick = { onLaunch(app.key) },
             onLongClick = {
                 menu = true
-                drag?.arm(key, from = null, folder = folder, drawer = inDrawer) { menu = false }
+                drag?.arm(DragItem(key, from = null, folder = folder, drawer = inDrawer), held.pointer) { menu = false }
             },
         ),
         horizontalAlignment = Alignment.CenterHorizontally,

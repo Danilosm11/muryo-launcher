@@ -18,6 +18,9 @@ private const val SETTINGS_ENTRY = "muryo.json"
 private const val FONT_FOLDER = "fonts/"
 private const val MAX_SETTINGS_BYTES = 4 * 1024 * 1024
 
+/** Um arquivo pequeno pode se abrir em fontes enormes e encher o celular. */
+private const val MAX_ALL_FONTS = 100L * 1024 * 1024
+
 /** Grava as opções e as fontes num arquivo só, que [readSettings] lê em qualquer celular. */
 suspend fun writeSettings(settings: MuryoSettings, fonts: FontStore, output: OutputStream) = withContext(Dispatchers.IO) {
     // Uma fonte sem arquivo não entra na lista: ao ler, faltar alguma quer dizer que o arquivo está cortado.
@@ -56,10 +59,15 @@ private suspend fun readAll(input: InputStream, fonts: FontStore, ids: HashMap<S
             if (bytes.size > MAX_SETTINGS_BYTES) return null
             val saved = json.decodeFromString(MuryoSettings.serializer(), bytes.decodeToString())
             val names = saved.fonts.associate { it.id to it.name }
+            var total = 0L
             while (true) {
                 val old = (zip.nextEntry ?: break).name.removePrefix(FONT_FOLDER)
                 val name = names[old] ?: continue
-                if (old !in ids) fonts.import(zip, name)?.let { ids[old] = it.id }
+                if (old in ids) continue
+                val font = fonts.import(zip, name) ?: continue
+                ids[old] = font.id
+                total += fonts.fileFor(font.id)?.length() ?: 0
+                if (total > MAX_ALL_FONTS) return null
             }
             if (ids.keys == names.keys) saved.withFonts(ids).sanitized() else null
         }

@@ -76,23 +76,28 @@ private const val LIGHT_WALLPAPER = 10.0
 fun prefersDarkText(systemHint: Boolean, primary: Int): Boolean =
     systemHint || contrast(primary, BLACK) >= LIGHT_WALLPAPER
 
+/** Se o wallpaper é claro atrás do relógio, em [text], e atrás dos ícones. */
+data class WallpaperLight(val text: Boolean, val icons: Boolean)
+
 /** [visit] muda a cada volta à tela inicial, quando o wallpaper pode ter sido trocado por fora. */
 @Composable
-fun wallpaperPrefersDarkText(context: Context, known: KnownWallpaper?, visit: Int): State<Boolean> = produceState(false, known, visit) {
+fun wallpaperPrefersDarkText(context: Context, known: KnownWallpaper?, visit: Int): State<WallpaperLight> = produceState(WallpaperLight(text = false, icons = false), known, visit) {
     val manager = WallpaperManager.getInstance(context)
     val id = withContext(Dispatchers.IO) { manager.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }
     knownDarkText(known, id)?.let {
-        value = it
+        value = WallpaperLight(it, known?.iconsLight ?: it)
         return@produceState
     }
-    fun WallpaperColors?.darkText() = this != null &&
-        prefersDarkText(colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0, primaryColor.toArgb())
+    fun WallpaperColors?.light(): WallpaperLight {
+        val color = this?.primaryColor?.toArgb() ?: return WallpaperLight(text = false, icons = false)
+        return WallpaperLight(prefersDarkText(colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0, color), isLight(color))
+    }
     val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
-        if (which and WallpaperManager.FLAG_SYSTEM != 0) value = colors.darkText()
+        if (which and WallpaperManager.FLAG_SYSTEM != 0) value = colors.light()
     }
     manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
     try {
-        value = withContext(Dispatchers.IO) { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.darkText()
+        value = withContext(Dispatchers.IO) { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.light()
         awaitCancellation()
     } finally {
         manager.removeOnColorsChangedListener(listener)

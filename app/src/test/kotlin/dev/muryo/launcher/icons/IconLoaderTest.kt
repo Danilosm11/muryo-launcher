@@ -1,5 +1,6 @@
 package dev.muryo.launcher.icons
 
+import android.graphics.drawable.InsetDrawable
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
@@ -237,7 +238,7 @@ class IconLoaderTest {
         assertTrue((0 until 96).any { Color.alpha(icon.getPixel(1, it)) > 0 } && (0 until 96).any { Color.alpha(icon.getPixel(94, it)) > 0 })
     }
 
-    private fun lines(color: Int) = LayerDrawable(arrayOf(ColorDrawable(Color.TRANSPARENT), ColorDrawable(color))).apply { setLayerInset(1, 44, 8, 44, 8) }
+    private fun lines(color: Int) = InsetDrawable(ColorDrawable(color), 0.46f, 0.08f, 0.46f, 0.08f)
 
     private fun lineColor(color: Int, onLight: Boolean?, shape: IconShape = IconShape.AUTO) = runBlocking {
         loader(FakePacks(mapOf("p/icone" to lines(color)))).load(app, style.copy(pack = "p", onLight = onLight, shape = shape)).at(48, 48)

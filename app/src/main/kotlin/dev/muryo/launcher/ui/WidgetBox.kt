@@ -1,18 +1,15 @@
 package dev.muryo.launcher.ui
 
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Column
-import dev.muryo.launcher.settings.WidgetLook
-import dev.muryo.launcher.ui.settings.RadioRow
-import dev.muryo.launcher.ui.settings.ThemedDialog
 import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,7 +25,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,20 +36,25 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.muryo.launcher.R
+import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.HomeSettings
 import dev.muryo.launcher.settings.HomeWidget
+import dev.muryo.launcher.settings.WidgetLook
 import dev.muryo.launcher.settings.resizeWidget
 import dev.muryo.launcher.settings.stepWidget
+import dev.muryo.launcher.ui.settings.RadioRow
+import dev.muryo.launcher.ui.settings.ThemedDialog
 import dev.muryo.launcher.widgets.Widgets
 
 val LocalWidgets = staticCompositionLocalOf<Widgets?> { null }
 
 /** Um widget, de outro app ou do Muryo. Tocar é com ele; segurar abre o menu, e segurar e mover arrasta. */
 @Composable
-internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEvent) -> Unit, modifier: Modifier) {
+internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, installed: Set<AppKey>, onEvent: (HomeEvent) -> Unit, modifier: Modifier) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val drag = LocalHomeDrag.current
     val haptic = LocalHapticFeedback.current
@@ -57,16 +62,18 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEve
     val widgets = LocalWidgets.current
     val own = widget.own
     val view = remember(widgets, widget.id) { if (own == null) widgets?.view(widget.id) else null }
+    var box by remember { mutableStateOf(IntSize.Zero) }
     var styling by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val name = own?.let { stringResource(it.kind.title) } ?: remember(view) { widgets?.name(widget.id) } ?: stringResource(R.string.widget)
-    val held by rememberUpdatedState {
+    val context = LocalContext.current
+    val held by rememberUpdatedState { by: PointerId ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         menu = true
-        drag?.arm(DragItem(null, from = null, widget = widget)) { menu = false }
+        drag?.arm(DragItem(null, from = null, widget = widget), by) { menu = false }
         Unit
     }
     Box(
-        modifier.testTag("widget-${widget.id}")
+        modifier.testTag("widget-${widget.id}").onSizeChanged { box = it }
             .graphicsLayer { alpha = if (drag?.item?.widget?.id == widget.id) 0.3f else 1f }
             // Segurar aqui não é segurar a tela inicial, que abriria o menu dela junto.
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() } }
@@ -85,7 +92,7 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEve
                         }
                     }
                     if (left != null) return@awaitEachGesture
-                    held()
+                    held(down.id)
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         event.changes.forEach { it.consume() }
@@ -97,7 +104,7 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEve
             WidgetContent(view)
         } else {
             OwnWidgetView(
-                own, onToggle = { onEvent(HomeEvent.ToggleStopwatch(widget.id, System.currentTimeMillis())) },
+                own, onToggle = { onEvent(HomeEvent.ToggleStopwatch(widget.id, momentNow(context))) },
                 onReset = { onEvent(HomeEvent.ResetStopwatch(widget.id)) },
             )
         }
@@ -109,7 +116,11 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEve
                 if (own != null) add(MenuItem(stringResource(R.string.widget_look_change)) { styling = true })
                 @Composable
                 fun size(label: Int, columns: Int, rows: Int) {
-                    if (home.resizeWidget(widget.id, columns, rows) != home) add(MenuItem(stringResource(label)) { onEvent(HomeEvent.ResizeWidget(widget.id, columns, rows)) })
+                    // Menor do que o app do widget aceita, ele apareceria cortado.
+                    val least = if (columns + rows < 0) widgets?.leastSize(widget.id) else null
+                    if (least != null && columns < 0 && box.width / widget.columns * (widget.columns - 1) < least.width) return
+                    if (least != null && rows < 0 && box.height / widget.rows * (widget.rows - 1) < least.height) return
+                    if (home.resizeWidget(widget.id, columns, rows, installed) != home) add(MenuItem(stringResource(label)) { onEvent(HomeEvent.ResizeWidget(widget.id, columns, rows)) })
                 }
                 size(R.string.widget_wider, 1, 0)
                 size(R.string.widget_narrower, -1, 0)
@@ -117,7 +128,7 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, onEvent: (HomeEve
                 size(R.string.widget_shorter, 0, -1)
                 @Composable
                 fun move(label: Int, columns: Int = 0, rows: Int = 0, pages: Int = 0) {
-                    home.stepWidget(widget.id, columns, rows, pages)?.let { to ->
+                    home.stepWidget(widget.id, columns, rows, pages, installed)?.let { to ->
                         add(MenuItem(stringResource(label)) { onEvent(HomeEvent.MoveWidget(widget.id, to)) })
                     }
                 }

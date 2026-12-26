@@ -82,12 +82,15 @@ fun DrawerSection(settings: MuryoSettings, onUpdate: SettingsUpdate, apps: List<
     }
 
     val installed = remember(apps) { apps.mapTo(HashSet()) { it.key } }
-    val hiddenKeys = installed.allCurrent(settings.hiddenApps)
+    val hiddenKeys = installed.allCurrent(settings.hiddenApps, settings.hiddenAlone)
     val hidden = apps.filter { it.key in hiddenKeys }
     Heading(stringResource(R.string.hidden_apps))
     Hint(stringResource(if (hidden.isEmpty()) R.string.hidden_none else R.string.hidden_hint))
     for (app in hidden) ActionRow(app.spoken) {
-        onUpdate { all -> all.copy(hiddenApps = all.hiddenApps.filterTo(HashSet()) { installed.current(it) != app.key }) }
+        onUpdate { all ->
+            val left = all.hiddenApps.filterTo(HashSet()) { installed.current(it) != app.key }
+            all.copy(hiddenApps = left, hiddenAlone = all.hiddenAlone intersect left)
+        }
     }
 }
 

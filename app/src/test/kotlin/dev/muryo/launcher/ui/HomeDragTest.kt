@@ -302,7 +302,8 @@ class HomeDragTest {
     fun arrastarUmWidget() {
         showWidget()
         val cell = center(rule.onNodeWithTag("grade-9"))
-        hold(center(widget))
+        // O quarto de cima, à esquerda: a parte do widget que está no lugar 0.
+        hold(widget.fetchSemanticsNode().boundsInRoot.run { Offset(left + width / 4, top + height / 4) })
         rule.onNodeWithText("Mais largo").assertIsDisplayed()
         moveTo(cell)
         lift()

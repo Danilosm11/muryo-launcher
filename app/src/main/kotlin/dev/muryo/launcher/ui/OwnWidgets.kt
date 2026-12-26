@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.SystemClock
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -28,8 +30,10 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,8 +50,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +71,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.R
 import dev.muryo.launcher.settings.Finish
+import dev.muryo.launcher.settings.Moment
 import dev.muryo.launcher.settings.OwnKind
 import dev.muryo.launcher.settings.OwnWidget
 import dev.muryo.launcher.settings.Stopwatch
@@ -138,7 +145,7 @@ internal fun skin(look: WidgetLook): Skin {
             )
         }
         WidgetLook.AERO -> Skin(
-            Color(0xFF07364F), Color(0xFF1E9A3C), Color(0xFFC0261B),
+            Color(0xFF07364F), Color(0xFF0B6B27), Color(0xFFC0261B),
             Modifier.clip(AeroShape).drawBehind { drawFinish(Color(0xFFE9F8FF), Color(0xFF7BE36B), AeroFinish, below = Color(0xFF86D2F2)) }
                 .border(1.dp, finishBorder(Color(0xFF4FB3DE), AeroFinish), AeroShape),
             raised = Color.White.copy(alpha = 0.6f), font = font,
@@ -156,7 +163,8 @@ internal fun skin(look: WidgetLook): Skin {
         )
         WidgetLook.MINIMAL -> {
             val wall = LocalWallpaperInk.current
-            Skin(wall.color, wall.color, wall.color, Modifier, raised = wall.color.copy(alpha = 0.22f), weight = FontWeight.Light, font = font, shadow = wall.shadow)
+            val alert = if (wall.color.luminance() > 0.4f) Color(0xFFFF8A80) else Color(0xFFB3261E)
+            Skin(wall.color, wall.color, alert, Modifier, raised = wall.color.copy(alpha = 0.22f), weight = FontWeight.Light, font = font, shadow = wall.shadow)
         }
     }
 }
@@ -192,9 +200,11 @@ internal fun OwnWidgetView(widget: OwnWidget, modifier: Modifier = Modifier, onT
 /** Uma linha do maior tamanho que couber. */
 @Composable
 private fun Fit(text: String, skin: Skin, modifier: Modifier, color: Color = skin.ink, weight: FontWeight = skin.weight) {
+    // Em dp: com a letra do sistema grande, um mínimo em sp não caberia.
+    val sizes = with(LocalDensity.current) { TextAutoSize.StepBased(4.dp.toSp(), 96.dp.toSp(), 0.5.dp.toSp()) }
     Box(modifier, Alignment.Center) {
         BasicText(
-            text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(6.sp, 96.sp, 1.sp),
+            text, maxLines = 1, softWrap = false, autoSize = sizes,
             style = TextStyle(
                 color = color, fontWeight = weight, fontFamily = skin.font, shadow = skin.shadow, textAlign = TextAlign.Center,
                 // Sem isto, os números mudam de largura e o cronômetro treme.
@@ -234,6 +244,7 @@ internal fun rememberNow(): State<LocalDateTime> =
 
 private val brazil = Locale.forLanguageTag("pt-BR")
 private val shortDate = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", brazil)
+private val shortestDate = DateTimeFormatter.ofPattern("d MMM", brazil)
 private val weekday = DateTimeFormatter.ofPattern("EEE", brazil)
 private val month = DateTimeFormatter.ofPattern("MMM", brazil)
 
@@ -241,9 +252,13 @@ private val month = DateTimeFormatter.ofPattern("MMM", brazil)
 private fun DigitalClock(skin: Skin) {
     val now by rememberNow()
     val pattern = if (DateFormat.is24HourFormat(LocalContext.current)) "HH:mm" else "h:mm"
-    Column(Modifier.fillMaxSize()) {
-        Fit(now.format(DateTimeFormatter.ofPattern(pattern)), skin, Modifier.weight(2.6f).fillMaxWidth())
-        Fit(now.format(shortDate), skin, Modifier.weight(1f).fillMaxWidth(), weight = FontWeight.Normal)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Numa célula estreita, a data inteira ficaria miúda.
+        val date = if (maxWidth < 84.dp) now.format(shortestDate).trimEnd('.') else now.format(shortDate)
+        Column(Modifier.fillMaxSize()) {
+            Fit(now.format(DateTimeFormatter.ofPattern(pattern)), skin, Modifier.weight(2.6f).fillMaxWidth())
+            Fit(date, skin, Modifier.weight(1f).fillMaxWidth(), weight = FontWeight.Normal)
+        }
     }
 }
 
@@ -270,18 +285,31 @@ private fun HandClock(skin: Skin) {
 }
 
 private const val TICK_MS = 100L
+private const val HOUR_MS = 3_600_000L
+
+/** Se algo cobre a tela inicial, como a gaveta aberta. */
+val LocalHomeCovered = compositionLocalOf { false }
+
+internal fun momentNow(context: Context) = Moment(
+    System.currentTimeMillis(), SystemClock.elapsedRealtime(), Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0),
+)
 
 @Composable
 private fun StopwatchFace(watch: Stopwatch, skin: Skin, wide: Boolean, onToggle: (() -> Unit)?, onReset: (() -> Unit)?) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val shown by produceState(watch.elapsed(System.currentTimeMillis()), watch, lifecycle) {
-        value = watch.elapsed(System.currentTimeMillis())
-        // Parado ou fora da tela, não gasta nada.
-        if (watch.startedAt != null) {
+    val context = LocalContext.current
+    val covered = LocalHomeCovered.current
+    val shown by produceState(remember { watch.elapsed(momentNow(context)) }, watch, lifecycle, covered) {
+        val boot = momentNow(context).boot
+        fun read() = watch.elapsed(Moment(System.currentTimeMillis(), SystemClock.elapsedRealtime(), boot))
+        value = read()
+        // Parado, coberto ou fora da tela, não gasta nada.
+        if (watch.startedAt != null && !covered) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    value = watch.elapsed(System.currentTimeMillis())
-                    delay(TICK_MS)
+                    value = read()
+                    // Com uma hora ou mais, os décimos não aparecem.
+                    delay(if (value < HOUR_MS) TICK_MS else 1000 - value % 1000)
                 }
             }
         }
@@ -376,9 +404,15 @@ private fun BatteryFace(skin: Skin, wide: Boolean) {
         Canvas(place) { drawBattery((percent ?: 0) / 100f, battery?.charging == true, skin, fill) }
     }
     val words: @Composable (Modifier) -> Unit = { place ->
-        Column(place) {
-            Fit(percent?.let { "$it%" } ?: "–", skin, Modifier.weight(2f).fillMaxWidth())
-            if (battery?.charging == true) Fit(stringResource(R.string.charging), skin, Modifier.weight(1f).fillMaxWidth(), weight = FontWeight.Normal)
+        // Sem espaço para a palavra, o raio no desenho já diz.
+        BoxWithConstraints(place) {
+            val room = maxWidth >= 56.dp && maxHeight >= 36.dp
+            Column {
+                Fit(percent?.let { "$it%" } ?: "–", skin, Modifier.weight(2f).fillMaxWidth())
+                if (battery?.charging == true && room) {
+                    Fit(stringResource(R.string.charging), skin, Modifier.weight(1f).fillMaxWidth(), weight = FontWeight.Normal)
+                }
+            }
         }
     }
     if (wide) {

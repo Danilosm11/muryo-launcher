@@ -26,21 +26,21 @@ class OwnWidgetsTest {
     fun cronometroContaPausaEZera() {
         val home = HomeSettings().addOwnWidget(OwnKind.STOPWATCH, WidgetLook.THEME)!!
         fun HomeSettings.watch() = widgets.single().own!!.stopwatch
-        val on = home.toggleStopwatch(-2, 1_000)
-        assertEquals(4_000, on.watch().elapsed(5_000))
-        val paused = on.toggleStopwatch(-2, 5_000)
-        assertEquals(4_000, paused.watch().elapsed(90_000))
-        assertEquals(4_500, paused.toggleStopwatch(-2, 100_000).watch().elapsed(100_500))
+        val on = home.toggleStopwatch(-2, Moment(1_000))
+        assertEquals(4_000, on.watch().elapsed(Moment(5_000)))
+        val paused = on.toggleStopwatch(-2, Moment(5_000))
+        assertEquals(4_000, paused.watch().elapsed(Moment(90_000)))
+        assertEquals(4_500, paused.toggleStopwatch(-2, Moment(100_000)).watch().elapsed(Moment(100_500)))
         assertEquals(Stopwatch(), on.resetStopwatch(-2).watch())
         // Relógio do celular atrasado no meio da contagem.
-        assertEquals(0, on.watch().elapsed(10))
+        assertEquals(0, on.watch().elapsed(Moment(10)))
     }
 
     @Test
     fun trocaDeEstiloGuardaOTempo() {
-        val home = HomeSettings().addOwnWidget(OwnKind.STOPWATCH, WidgetLook.THEME)!!.toggleStopwatch(-2, 1)
+        val home = HomeSettings().addOwnWidget(OwnKind.STOPWATCH, WidgetLook.THEME)!!.toggleStopwatch(-2, Moment(1))
         val own = home.styleWidget(-2, WidgetLook.RETRO).widgets.single().own!!
-        assertEquals(WidgetLook.RETRO to Stopwatch(1), own.look to own.stopwatch)
+        assertEquals(WidgetLook.RETRO to 9L, own.look to own.stopwatch.elapsed(Moment(10)))
         val other = HomeSettings().addWidget(3, 1, 1)!!
         assertEquals(other, other.styleWidget(3, WidgetLook.NEON))
     }

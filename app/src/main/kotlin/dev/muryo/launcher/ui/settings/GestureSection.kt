@@ -21,7 +21,7 @@ import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.current
 
 @get:StringRes
-private val GestureAction.title: Int
+internal val GestureAction.title: Int
     get() = when (this) {
         GestureAction.NONE -> R.string.gesture_none
         GestureAction.NOTIFICATIONS -> R.string.gesture_notifications
@@ -52,8 +52,8 @@ private fun GestureChoice(title: String, gesture: Gesture, apps: List<AppEntry>,
     val installed = remember(apps) { apps.associateBy { it.key } }
     val app = gesture.app?.let { installed.keys.current(it) }?.let(installed::get)
     ChoiceRow(title, GestureAction.entries.map { it to stringResource(it.title) }, gesture.action) { action ->
-        onChange(gesture.copy(action = action))
-        if (action == GestureAction.APP && app == null) choosing = true
+        // Só vale depois de escolher o app; senão, o gesto não faria nada.
+        if (action == GestureAction.APP && app == null) choosing = true else onChange(gesture.copy(action = action))
     }
     if (gesture.action == GestureAction.APP) {
         ActionRow(stringResource(R.string.gesture_which_app), app?.spoken ?: stringResource(R.string.gesture_no_app)) { choosing = true }

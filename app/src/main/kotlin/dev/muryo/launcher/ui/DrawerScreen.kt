@@ -1,18 +1,10 @@
 package dev.muryo.launcher.ui
 
-import dev.muryo.launcher.settings.folderKey
-import dev.muryo.launcher.settings.folderId
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.runtime.CompositionLocalProvider
-import dev.muryo.launcher.settings.spaced
 import android.os.Trace
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +33,8 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +51,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,6 +60,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -86,7 +83,6 @@ import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.search.SearchIndex
-import dev.muryo.launcher.search.sectionLetter
 import dev.muryo.launcher.settings.AddPlace
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.DrawerLayout
@@ -97,7 +93,10 @@ import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.allCurrent
 import dev.muryo.launcher.settings.current
+import dev.muryo.launcher.settings.folderId
+import dev.muryo.launcher.settings.folderKey
 import dev.muryo.launcher.settings.placeFor
+import dev.muryo.launcher.settings.spaced
 import dev.muryo.launcher.settings.visible
 import dev.muryo.launcher.theme.softText
 import dev.muryo.launcher.ui.settings.ThemedDialog
@@ -148,6 +147,9 @@ fun DrawerHost(state: DrawerState, content: @Composable () -> Unit) {
         if (!state.open) state.closed()
     }
     BackHandler(enabled = state.open) { state.hide() }
+    val drag = LocalHomeDrag.current
+    // Voltar no meio de um arraste desiste dele.
+    LaunchedEffect(state.open) { if (!state.open && drag?.inDrawer == true) drag.cancel() }
 
     val touching = remember { booleanArrayOf(false) }
     val scope = rememberCoroutineScope()
@@ -225,12 +227,14 @@ fun DrawerScreen(
         if (chosen.layout == DrawerLayout.LIST) chosen else chosen.copy(iconSizeDp = fittingIcon(chosen.iconSizeDp, room, chosen.columns))
     }
     val mode = state.mode
-    val allHidden = remember(settings.hiddenApps, apps) { apps.keys.allCurrent(settings.hiddenApps) }
+    val allHidden = remember(settings.hiddenApps, settings.hiddenAlone, apps) { apps.keys.allCurrent(settings.hiddenApps, settings.hiddenAlone) }
     val hidden = if (mode is DrawerMode.Browse) allHidden else emptySet()
-    val results = remember(state.query, index, lastOpened, hidden) {
+    // A ordem de uma busca não muda enquanto a pessoa olha para ela, nem ao tocar num app.
+    val recent = remember(state.query, state.visits) { lastOpened }
+    val results = remember(state.query, index, recent, hidden) {
         Trace.beginSection("search.filter")
         try {
-            val found = index.query(state.query, lastOpened)
+            val found = index.query(state.query, recent)
             if (hidden.isEmpty()) found else found.filter { it.key !in hidden }
         } finally {
             Trace.endSection()
@@ -266,6 +270,7 @@ fun DrawerScreen(
     var filling by remember(LocalHomePresses.current, state.visits) { mutableStateOf<String?>(null) }
     val inDrawer = drag?.inDrawer == true
     LaunchedEffect(inDrawer) { if (inDrawer) folderOpen = false }
+    val focus = LocalFocusManager.current
     val addTo: (Slots, AppKey) -> Unit = { slots, key ->
         if (settings.home.placeFor(slots, key, apps.keys) == AddPlace.Full) {
             replacing = slots to key
@@ -309,12 +314,14 @@ fun DrawerScreen(
                         Modifier.align(Alignment.Center), color = Color(LocalColors.current.text), textAlign = TextAlign.Center,
                     )
                 } else {
-                    Results(shown, state.query, state.visits, drawer, settings, room) { key, content ->
+                    Results(shown, index.letters, state.query, state.visits, drawer, settings, room) { key, content ->
                         val folder = key.folderId
                         if (folder != null) {
                             DrawerFolderCell(
                                 folder,
                                 onOpen = {
+                                    // O teclado cobriria a pasta.
+                                    focus.clearFocus()
                                     folderShown = HomeEvent.OpenFolder(folder, it)
                                     folderOpen = true
                                 },
@@ -349,6 +356,10 @@ fun DrawerScreen(
             val folder = folders.firstOrNull { it.id == id }
             // A pasta pode ter sumido, se os apps dela foram desinstalados.
             if (folder != null || id.isEmpty()) {
+                DisposableEffect(state) {
+                    state.choosing = true
+                    onDispose { state.choosing = false }
+                }
                 FolderAppsScreen(folder, index, allHidden, onDismiss = { filling = null }) { name, chosen, listed ->
                     filling = null
                     onEvent(DrawerFolderEvent.Fill(folder?.id, name, chosen, listed))
@@ -398,6 +409,7 @@ private fun OnQueryChange(query: Any, action: () -> Unit) {
 @Composable
 private fun Results(
     results: List<AppEntry>,
+    sections: Map<AppKey, Char>,
     query: String,
     visits: Int,
     drawer: DrawerSettings,
@@ -427,14 +439,14 @@ private fun Results(
         OnQueryChange(query to visits) { list.requestScrollToItem(0) }
         ScrollWhileDragging(list) { area }
         // As letras só fazem sentido na ordem alfabética, sem busca.
-        val letters = remember(results, query) {
+        val letters = remember(results, sections, query) {
             if (query.isNotBlank()) {
                 emptyList()
             } else {
                 results.mapIndexed { i, app ->
                     // As pastas vêm antes e não têm letra.
                     val before = results.getOrNull(i - 1)?.takeIf { it.key.folderId == null }
-                    if (app.key.folderId != null) null else sectionLetter(app.label).takeIf { before == null || sectionLetter(before.label) != it }
+                    if (app.key.folderId != null) null else sections[app.key].takeIf { before == null || sections[before.key] != it }
                 }
             }
         }
@@ -467,13 +479,14 @@ private fun AppCell(
 ) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val drag = LocalHomeDrag.current
+    val held = remember { Held() }
     Box(
-        Modifier.fillMaxWidth().testTag("app").then(if (grouped) Modifier.joinTarget(key) else Modifier).combinedClickable(
+        Modifier.fillMaxWidth().testTag("app").noting(held).then(if (grouped) Modifier.joinTarget(key) else Modifier).combinedClickable(
             onClick = { choose(key) },
             onLongClick = if (browse) {
                 {
                     menu = true
-                    drag?.arm(key, from = null, drawer = grouped) { menu = false }
+                    drag?.arm(DragItem(key, from = null, drawer = grouped), held.pointer) { menu = false }
                 }
             } else {
                 null
@@ -492,8 +505,8 @@ private fun AppCell(
                     if (rowAvailable) {
                         add(MenuItem(stringResource(R.string.add_to_row)) { addTo(Slots.ROW, key) })
                         add(MenuItem(stringResource(R.string.add_to_home)) { addTo(Slots.GRID, key) })
+                        add(MenuItem(stringResource(R.string.put_in_folder)) { file(key) })
                     }
-                    add(MenuItem(stringResource(R.string.put_in_folder)) { file(key) })
                     add(MenuItem(stringResource(R.string.hide_app)) { onEvent(DrawerEvent.Hide(key)) })
                     add(MenuItem(stringResource(R.string.app_info)) { onEvent(DrawerEvent.Info(key)) })
                     add(MenuItem(stringResource(R.string.uninstall), alert = true) { onEvent(DrawerEvent.Uninstall(key)) })

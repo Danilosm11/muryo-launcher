@@ -3,6 +3,7 @@ package dev.muryo.launcher.apps
 import android.os.Bundle
 import android.util.Log
 import dev.muryo.launcher.search.AppEntry
+import dev.muryo.launcher.search.SearchIndex
 import dev.muryo.launcher.search.sortApps
 import dev.muryo.launcher.settings.AppKey
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +55,11 @@ class AppRepository(
     /** `null` até a primeira leitura. */
     val apps: StateFlow<List<AppEntry>?> = _apps.asStateFlow()
 
+    private val _index = MutableStateFlow<SearchIndex?>(null)
+
+    /** Os mesmos apps, prontos para a busca. É feito aqui para não atrasar a tela. */
+    val index: StateFlow<SearchIndex?> = _index.asStateFlow()
+
     private val _changes = MutableSharedFlow<String>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Pacotes instalados, removidos ou atualizados. */
@@ -72,7 +78,9 @@ class AppRepository(
             var wait = FIRST_RETRY_MS
             for (signal in reload) {
                 try {
-                    _apps.value = sortApps(source.installed().filter { it.key.packageName != ownPackage })
+                    val found = sortApps(source.installed().filter { it.key.packageName != ownPackage })
+                    if (found != _apps.value) _index.value = SearchIndex(found)
+                    _apps.value = found
                     wait = FIRST_RETRY_MS
                 } catch (e: RuntimeException) {
                     // O sistema pode recusar a leitura por um instante, como ao bloquear um perfil: mantém a lista atual.

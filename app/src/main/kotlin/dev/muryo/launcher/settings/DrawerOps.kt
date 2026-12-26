@@ -37,9 +37,9 @@ fun DrawerSettings.fillFolder(id: String, name: String, chosen: List<AppKey>, li
     return rest.copy(folders = spread.filter { it.apps.isNotEmpty() })
 }
 
-fun DrawerSettings.takeOut(id: String, key: AppKey): DrawerSettings = copy(
+fun DrawerSettings.takeOut(id: String, key: AppKey, installed: Set<AppKey> = emptySet()): DrawerSettings = copy(
     folders = folders.mapNotNull { folder ->
-        if (folder.id != id) folder else folder.copy(apps = folder.apps - key).takeIf { it.apps.size > 1 }
+        if (folder.id != id) folder else folder.copy(apps = folder.apps.filterNot { installed.same(it, key) }).takeIf { it.apps.size > 1 }
     },
 )
 

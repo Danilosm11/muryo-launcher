@@ -2,7 +2,9 @@ package dev.muryo.launcher.apps
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.content.ComponentName
 import android.content.Context
+import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +40,13 @@ class LockService : AccessibilityService() {
 
         /** Se a pessoa já deu a permissão. */
         val ready: StateFlow<Boolean> = _ready.asStateFlow()
+
+        /** Se a pessoa já permitiu, mesmo que o Android ainda não tenha ligado o serviço, como logo depois de o Muryo abrir. */
+        fun allowed(context: Context): Boolean {
+            val on = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+            val own = ComponentName(context, LockService::class.java)
+            return on.split(':').any { ComponentName.unflattenFromString(it) == own }
+        }
 
         fun lock(): Boolean = running?.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) == true
     }

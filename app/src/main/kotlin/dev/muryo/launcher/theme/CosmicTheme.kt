@@ -1,9 +1,9 @@
 package dev.muryo.launcher.theme
 
-import dev.muryo.launcher.settings.Finish
 import dev.muryo.launcher.settings.BORDER_WIDTH_RANGE
 import dev.muryo.launcher.settings.Borders
 import dev.muryo.launcher.settings.CORNER_RANGE
+import dev.muryo.launcher.settings.Finish
 import dev.muryo.launcher.settings.MuryoTheme
 import dev.muryo.launcher.settings.ThemeColors
 import dev.muryo.launcher.settings.ThemeOrigin
@@ -13,6 +13,9 @@ import kotlin.math.roundToInt
 const val MAX_THEME_BYTES = 1_000_000
 
 private const val MAX_NAME = 60
+
+/** O contraste que o WCAG pede para o que não é texto corrido. */
+private const val VISIBLE = 3.0
 
 sealed interface ImportResult {
     data class Ok(val theme: MuryoTheme) : ImportResult
@@ -43,14 +46,19 @@ private fun convert(root: Ron, fileName: String): MuryoTheme? {
     val surface = opaque("primary_container_bg", "gray_2") ?: return null
     val text = opaque("text_tint", "neutral_10") ?: return null
     val accent = opaque("accent", "accent_blue", "blue") ?: return null
+    // Só muda uma cor que quase some no fundo do próprio tema.
+    fun visible(color: Int): Int {
+        val behind = listOf(background, surface)
+        return if (behind.all { contrast(color, it) >= VISIBLE }) color else readableText(color, behind)
+    }
     val colors = ThemeColors(
         background = background,
         surface = surface,
         surface2 = opaque("secondary_container_bg", "neutral_3") ?: return null,
         text = readableText(text, listOf(background, surface)),
-        accent = accent,
+        accent = visible(accent),
         border = opaque("window_hint") ?: accent,
-        alert = opaque("destructive", "accent_red", "red") ?: return null,
+        alert = visible(opaque("destructive", "accent_red", "red") ?: return null),
     )
 
     val default = Borders()

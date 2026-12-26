@@ -1,10 +1,5 @@
 package dev.muryo.launcher.widgets
 
-import dev.muryo.launcher.settings.addOwnWidget
-import dev.muryo.launcher.settings.WidgetLook
-import dev.muryo.launcher.settings.OwnKind
-import dev.muryo.launcher.settings.spaced
-import dev.muryo.launcher.settings.MuryoSettings
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -62,9 +57,14 @@ import dev.muryo.launcher.search.normalize
 import dev.muryo.launcher.settings.GRID_COLUMNS
 import dev.muryo.launcher.settings.GRID_ROWS
 import dev.muryo.launcher.settings.HomeSettings
+import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.OwnKind
+import dev.muryo.launcher.settings.WidgetLook
 import dev.muryo.launcher.settings.activeTheme
+import dev.muryo.launcher.settings.addOwnWidget
 import dev.muryo.launcher.settings.addWidget
 import dev.muryo.launcher.settings.cellsFor
+import dev.muryo.launcher.settings.spaced
 import dev.muryo.launcher.ui.LocalColors
 import dev.muryo.launcher.ui.MuryoTheme
 import dev.muryo.launcher.ui.darkBarIcons
@@ -216,7 +216,7 @@ class WidgetActivity : ComponentActivity() {
     private fun choose(choice: Choice, home: HomeSettings) {
         if (pending != AppWidgetManager.INVALID_APPWIDGET_ID) return
         // Melhor saber antes de permitir e configurar.
-        if (home.addWidget(NOBODY, choice.columns, choice.rows) == null) return toast(R.string.widget_no_room)
+        if (home.addWidget(NOBODY, choice.columns, choice.rows, app.installed()) == null) return toast(R.string.widget_no_room)
         try {
             pending = widgets.host.allocateAppWidgetId()
             val info = choice.info
@@ -261,7 +261,7 @@ class WidgetActivity : ComponentActivity() {
             } ?: return@launch fail(null)
             var placed = false
             val saved = app.settingsStore.update { all ->
-                val home = all.home.addWidget(id, choice.columns, choice.rows)
+                val home = all.home.addWidget(id, choice.columns, choice.rows, app.installed())
                 placed = home != null
                 if (home != null) all.copy(home = home) else all
             }
@@ -281,7 +281,7 @@ class WidgetActivity : ComponentActivity() {
         lifecycleScope.launch {
             var placed = false
             val saved = app.settingsStore.update { all ->
-                val home = all.home.addOwnWidget(kind, look)
+                val home = all.home.addOwnWidget(kind, look, app.installed())
                 placed = home != null
                 if (home != null) all.copy(home = home) else all
             }

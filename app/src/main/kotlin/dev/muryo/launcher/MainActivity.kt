@@ -1,15 +1,5 @@
 package dev.muryo.launcher
 
-import dev.muryo.launcher.apps.openNotifications
-import dev.muryo.launcher.apps.LockService
-import dev.muryo.launcher.settings.resetStopwatch
-import dev.muryo.launcher.settings.toggleStopwatch
-import dev.muryo.launcher.settings.styleWidget
-import dev.muryo.launcher.settings.fillFolder
-import dev.muryo.launcher.settings.undoFolder
-import dev.muryo.launcher.settings.startFolder
-import dev.muryo.launcher.settings.join
-import dev.muryo.launcher.ui.DrawerFolderEvent
 import android.app.WallpaperManager
 import android.content.Intent
 import android.os.Bundle
@@ -20,7 +10,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,9 +31,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.apps.BadgeService
+import dev.muryo.launcher.apps.LockService
+import dev.muryo.launcher.apps.openNotifications
 import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.safety.HEALTHY_AFTER_MS
-import dev.muryo.launcher.search.SearchIndex
 import dev.muryo.launcher.settings.AddPlace
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.ClockColor
@@ -54,6 +44,9 @@ import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.settings.dropOn
+import dev.muryo.launcher.settings.fillFolder
+import dev.muryo.launcher.settings.hide
+import dev.muryo.launcher.settings.join
 import dev.muryo.launcher.settings.makeFolder
 import dev.muryo.launcher.settings.move
 import dev.muryo.launcher.settings.moveWidget
@@ -61,12 +54,18 @@ import dev.muryo.launcher.settings.placeFor
 import dev.muryo.launcher.settings.put
 import dev.muryo.launcher.settings.removeWidget
 import dev.muryo.launcher.settings.renameFolder
+import dev.muryo.launcher.settings.resetStopwatch
 import dev.muryo.launcher.settings.resizeWidget
 import dev.muryo.launcher.settings.shownClockColor
+import dev.muryo.launcher.settings.startFolder
+import dev.muryo.launcher.settings.styleWidget
 import dev.muryo.launcher.settings.takeOut
 import dev.muryo.launcher.settings.takeOutToHome
+import dev.muryo.launcher.settings.toggleStopwatch
+import dev.muryo.launcher.settings.undoFolder
 import dev.muryo.launcher.ui.DragLayer
 import dev.muryo.launcher.ui.DrawerEvent
+import dev.muryo.launcher.ui.DrawerFolderEvent
 import dev.muryo.launcher.ui.DrawerHost
 import dev.muryo.launcher.ui.DrawerMode
 import dev.muryo.launcher.ui.DrawerScreen
@@ -75,12 +74,14 @@ import dev.muryo.launcher.ui.HomeDrag
 import dev.muryo.launcher.ui.HomeEvent
 import dev.muryo.launcher.ui.HomeScreen
 import dev.muryo.launcher.ui.LocalBadges
+import dev.muryo.launcher.ui.LocalHomeCovered
 import dev.muryo.launcher.ui.LocalHomeDrag
 import dev.muryo.launcher.ui.LocalHomePresses
 import dev.muryo.launcher.ui.LocalIconLoader
 import dev.muryo.launcher.ui.LocalIconVersion
 import dev.muryo.launcher.ui.LocalShortcuts
 import dev.muryo.launcher.ui.LocalWallpaperInk
+import dev.muryo.launcher.ui.LocalWallpaperLight
 import dev.muryo.launcher.ui.LocalWidgets
 import dev.muryo.launcher.ui.MuryoTheme
 import dev.muryo.launcher.ui.SafeModeNotice
@@ -147,6 +148,15 @@ class MainActivity : ComponentActivity() {
                 if (lost.isNotEmpty()) updateHome { home -> lost.fold(home) { all, id -> all.removeWidget(id) } }
             }
         }
+        lifecycleScope.launch {
+            // Restaurar o padrão ou um backup também tira widgets: o Android pode esquecer os números deles.
+            var before = emptySet<Int>()
+            app.settingsStore.settings.map { all -> all.home.widgets.filter { it.own == null }.mapTo(HashSet()) { it.id } }.distinctUntilChanged()
+                .collect { now ->
+                    (before - now).forEach(widgets::delete)
+                    before = now
+                }
+        }
         setContent { Root() }
     }
 
@@ -193,12 +203,11 @@ class MainActivity : ComponentActivity() {
         val saved = app.settingsStore.settings.collectAsStateWithLifecycle(null).value ?: return
         val safeMode by app.safeStart.safeMode.collectAsStateWithLifecycle()
         val settings = remember(saved, safeMode) { app.shown(saved, safeMode) }
-        val list by app.apps.apps.collectAsStateWithLifecycle()
+        val index = app.apps.index.collectAsStateWithLifecycle().value ?: return
         val lastOpened by app.usage.lastOpened.collectAsStateWithLifecycle(emptyMap())
         val iconVersion by app.iconVersion.collectAsStateWithLifecycle()
-        val entries = list ?: return
+        val entries = index.sortedApps
         val byKey = remember(entries) { entries.associateBy { it.key } }
-        val index = remember(entries) { SearchIndex(entries) }
 
         // Na tela inicial, voltar não faz nada.
         BackHandler {}
@@ -208,7 +217,8 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(settings.iconPack, iconVersion) {
             settings.iconPack?.let { if (app.packRemoved(it)) toast(R.string.pack_removed) }
         }
-        val wallpaperDarkText by wallpaperPrefersDarkText(this, settings.knownWallpaper, visit)
+        val wallpaper by wallpaperPrefersDarkText(this, settings.knownWallpaper, visit)
+        val wallpaperDarkText = wallpaper.text
         val clockColor = settings.home.shownClockColor
         val darkText = when (clockColor) {
             ClockColor.DARK -> true
@@ -241,6 +251,7 @@ class MainActivity : ComponentActivity() {
             LocalBadges provides badges,
             // No modo seguro, só o dock é o da pessoa: nada de mudar lugares.
             LocalHomeDrag provides drag.takeUnless { safeMode },
+            LocalWallpaperLight provides wallpaper.icons,
             LocalWallpaperInk provides
                 clockInk(clockColor, wallpaperDarkText, settings.activeTheme.colors.accent)
                     .withShadow(settings.textShadow, settings.shadowStrength),
@@ -260,13 +271,15 @@ class MainActivity : ComponentActivity() {
                             .drawWithContent { if (drawer.progress < 1f) drawContent() }
                             .then(if (drawer.open) Modifier.clearAndSetSemantics {} else Modifier),
                     ) {
-                        HomeScreen(
-                            settings, byKey,
-                            onEvent = ::onHomeEvent,
-                            gridAvailable = !safeMode,
-                            onDrag = { drawer.drag(-it / height[0]) },
-                            onDragCancel = drawer::settle,
-                        )
+                        CompositionLocalProvider(LocalHomeCovered provides drawer.open) {
+                            HomeScreen(
+                                settings, byKey,
+                                onEvent = ::onHomeEvent,
+                                gridAvailable = !safeMode,
+                                onDrag = { drawer.drag(-it / height[0]) },
+                                onDragCancel = drawer::settle,
+                            )
+                        }
                     }
                     if (safeMode) {
                         SafeModeNotice(
@@ -287,6 +300,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onHomeEvent(event: HomeEvent) {
+        val listed = app.installed()
         when (event) {
             HomeEvent.OpenDrawer -> drawer.show()
             HomeEvent.OpenSearch -> drawer.show(focusSearch = true)
@@ -306,14 +320,15 @@ class MainActivity : ComponentActivity() {
             is HomeEvent.AddInto -> drawer.show(DrawerMode.Pick(event.ref, into = true))
             is HomeEvent.TakeOut -> {
                 val installed = installed()
-                updateHome { if (event.keep) it.takeOutToHome(event.folder, event.key, installed) else it.takeOut(event.folder, event.key) }
+                updateHome { if (event.keep) it.takeOutToHome(event.folder, event.key, installed) else it.takeOut(event.folder, event.key, installed) }
             }
             is HomeEvent.Move -> updateHome { it.move(event.ref, event.delta) }
             HomeEvent.OpenNotifications -> if (!openNotifications(this)) toast(R.string.notifications_failed)
-            HomeEvent.LockScreen -> if (!LockService.lock()) toast(R.string.lock_failed)
+            HomeEvent.LockScreen -> if (!LockService.lock()) toast(if (LockService.allowed(this)) R.string.lock_not_ready else R.string.lock_failed)
+            HomeEvent.GestureAppGone -> toast(R.string.gesture_app_gone)
             HomeEvent.AddWidget -> startActivity(Intent(this, WidgetActivity::class.java))
-            is HomeEvent.MoveWidget -> updateHome { it.moveWidget(event.id, event.to) }
-            is HomeEvent.ResizeWidget -> updateHome { it.resizeWidget(event.id, event.columns, event.rows) }
+            is HomeEvent.MoveWidget -> updateHome { it.moveWidget(event.id, event.to, listed) }
+            is HomeEvent.ResizeWidget -> updateHome { it.resizeWidget(event.id, event.columns, event.rows, listed) }
             is HomeEvent.StyleWidget -> updateHome { it.styleWidget(event.id, event.look) }
             is HomeEvent.ToggleStopwatch -> updateHome { it.toggleStopwatch(event.id, event.now) }
             is HomeEvent.ResetStopwatch -> updateHome { it.resetStopwatch(event.id) }
@@ -336,7 +351,7 @@ class MainActivity : ComponentActivity() {
                     is DrawerFolderEvent.Start -> drawer.startFolder(event.key, installed, newId())
                     is DrawerFolderEvent.Fill ->
                         drawer.fillFolder(event.folder ?: newId(), event.name, event.apps, event.listed, installed)
-                    is DrawerFolderEvent.TakeOut -> drawer.takeOut(event.folder, event.key)
+                    is DrawerFolderEvent.TakeOut -> drawer.takeOut(event.folder, event.key, installed)
                     is DrawerFolderEvent.Rename -> drawer.renameFolder(event.folder, event.name)
                     is DrawerFolderEvent.Undo -> drawer.undoFolder(event.folder)
                 },
@@ -344,7 +359,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun installed(): Set<AppKey> = app.apps.apps.value.orEmpty().mapTo(HashSet()) { it.key }
+    private fun installed(): Set<AppKey> = app.installed().orEmpty()
 
     private fun newId() = UUID.randomUUID().toString()
 
@@ -378,7 +393,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             is DrawerEvent.Hide -> {
-                app.updateSettings { it.copy(hiddenApps = it.hiddenApps + event.key) }
+                app.updateSettings { it.hide(event.key, installed) }
                 toast(R.string.app_hidden)
             }
             is DrawerEvent.Info -> app.apps.showInfo(event.key)

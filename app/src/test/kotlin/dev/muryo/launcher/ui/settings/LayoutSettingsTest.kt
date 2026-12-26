@@ -170,6 +170,7 @@ class LayoutSettingsTest {
         rule.onNodeWithText("Permitir apagar a tela").assertDoesNotExist()
         rule.onAllNodes(androidx.compose.ui.test.hasText("Abrir um app"))[0].performScrollTo().performClick()
         rule.waitForIdle()
+        assertEquals("sem app escolhido, nada muda", dev.muryo.launcher.settings.GestureAction.LOCK, settings.gestures.doubleTap.action)
         rule.onNodeWithText("Zebra").performClick()
         assertEquals(dev.muryo.launcher.settings.Gesture(dev.muryo.launcher.settings.GestureAction.APP, app.key), settings.gestures.doubleTap)
     }

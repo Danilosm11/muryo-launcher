@@ -65,7 +65,7 @@ class SystemAppSource(private val context: Context) : AppSource {
                 names.forEach(onChange)
         }
         launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
-        // Perfil de trabalho criado, removido, pausado ou retomado não passa pelo aviso acima.
+        // Perfil de trabalho criado, removido, pausado ou retomado não passa pelo aviso acima, nem outro idioma, que muda os nomes.
         val profiles = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = onChange("")
         }
@@ -74,6 +74,7 @@ class SystemAppSource(private val context: Context) : AppSource {
             addAction(Intent.ACTION_MANAGED_PROFILE_REMOVED)
             addAction(Intent.ACTION_PROFILE_ACCESSIBLE)
             addAction(Intent.ACTION_PROFILE_INACCESSIBLE)
+            addAction(Intent.ACTION_LOCALE_CHANGED)
         }
         context.registerReceiver(profiles, filter, Context.RECEIVER_NOT_EXPORTED)
     }

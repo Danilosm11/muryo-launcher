@@ -40,7 +40,7 @@
     <string name="layout_c_hint">Sem busca na tela inicial, gaveta em lista</string>
     <string name="make_default">Definir como launcher padrão</string>
     <string name="reset">Restaurar padrão</string>
-    <string name="reset_text">Todas as opções voltam ao padrão, incluindo os apps do dock, da fileira e da tela inicial. Seus temas e fontes importados continuam guardados.</string>
+    <string name="reset_text">Todas as opções voltam ao padrão, incluindo os apps e widgets da tela inicial. Seus temas e fontes importados continuam guardados.</string>
     <string name="reset_confirm">Restaurar</string>
     <string name="search">Busca</string>
     <string name="place_bottom">Embaixo</string>
@@ -244,10 +244,14 @@
     <string name="gesture_which_app">App para abrir</string>
     <string name="gesture_no_app">Nenhum escolhido</string>
     <string name="allow_lock">Permitir apagar a tela</string>
-    <string name="allow_lock_hint">Falta a sua permissão: toque aqui e ligue \"Muryo: apagar a tela\" na lista de acessibilidade do Android. Ela só serve para isso, e o Muryo não lê o que está na tela.</string>
+    <string name="allow_lock_hint">Falta a sua permissão: toque aqui e ligue \"Muryo: apagar a tela\" na lista de acessibilidade do Android. Ela só serve para isso, e o Muryo não lê o que está na tela.\n\nSe o Android não deixar ligar: nas configurações do celular, abra Apps, Muryo Launcher, o menu ⋮ e toque em Permitir configurações restritas.</string>
     <string name="lock_service">Muryo: apagar a tela</string>
     <string name="lock_service_summary">Para o gesto de apagar a tela</string>
     <string name="lock_service_text">Deixa o Muryo apagar e bloquear a tela quando você faz o gesto escolhido em Configurações, Gestos. Ele não lê o que está na tela nem o que você digita.</string>
     <string name="lock_failed">Permita apagar a tela em Configurações, Gestos</string>
     <string name="notifications_failed">Este celular não deixou abrir as notificações</string>
+    <string name="settings_lost">Suas configurações não puderam ser lidas e voltaram ao padrão. O Muryo guardou uma cópia delas.</string>
+    <string name="open_app">Abrir %1$s</string>
+    <string name="gesture_app_gone">O app deste gesto não está instalado. Escolha outro em Configurações, Gestos</string>
+    <string name="lock_not_ready">O Android ainda está ligando essa função. Tente de novo em instantes</string>
 </resources>

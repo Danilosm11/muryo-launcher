@@ -1,7 +1,5 @@
 package dev.muryo.launcher.ui
 
-import androidx.compose.ui.draw.drawBehind
-import dev.muryo.launcher.settings.Finish
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asComposePath
@@ -41,8 +40,8 @@ import dev.muryo.launcher.icons.cuts
 import dev.muryo.launcher.icons.path
 import dev.muryo.launcher.settings.AnimationSpeed
 import dev.muryo.launcher.settings.AppKey
-import dev.muryo.launcher.settings.Borders
 import dev.muryo.launcher.settings.BuiltInTheme
+import dev.muryo.launcher.settings.Finish
 import dev.muryo.launcher.settings.IconShape
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.ThemeColors
@@ -68,6 +67,13 @@ val LocalIconLoader = staticCompositionLocalOf<IconLoader?> { null }
 
 /** Se o que está atrás dos ícones é claro; `null` onde é o fundo da gaveta. */
 val LocalIconOnLight = staticCompositionLocalOf<Boolean?> { null }
+
+/** Se o wallpaper é claro onde ficam os ícones; `null` deixa a cor das letras dizer. */
+val LocalWallpaperLight = staticCompositionLocalOf<Boolean?> { null }
+
+/** O valor de [LocalIconOnLight] para ícones direto sobre o wallpaper. */
+@Composable
+internal fun iconsOnLight(): Boolean = LocalWallpaperLight.current ?: (LocalWallpaperInk.current.color.luminance() < 0.4f)
 
 /** Muda quando algum ícone precisa ser lido de novo. */
 val LocalIconVersion = staticCompositionLocalOf { 0 }
@@ -157,13 +163,16 @@ fun panelShape() = RoundedCornerShape(LocalBorders.current.cornerDp.dp)
 fun Modifier.themedPanel(shape: Shape = panelShape()): Modifier {
     val colors = LocalColors.current
     val width = LocalBorders.current.widthDp
-    val finish = LocalFinish.current
+    val chosen = LocalFinish.current
+    // Numa superfície clara, a cor de destaque pura pareceria sujeira.
+    val base = Color(colors.surface)
+    val glow = if (base.luminance() > 0.5f) lerp(Color(colors.accent), Color.White, 0.45f) else Color(colors.accent)
+    val finish = remember(colors, chosen) {
+        readableFinish(chosen, colors.text, base, lerp(base, Color(colors.surface2), chosen.gloss), glow)
+    }
     val filled = clip(shape).then(
         if (finish == Finish()) Modifier.background(Color(colors.surface)) else Modifier.drawBehind {
-            val base = Color(colors.surface)
-            // Numa superfície clara, a cor de destaque pura pareceria sujeira.
-            val glow = if (base.luminance() > 0.5f) lerp(Color(colors.accent), Color.White, 0.45f) else Color(colors.accent)
-            drawFinish(base, glow, finish, below = lerp(base, Color(colors.surface2), finish.gloss))
+            drawFinish(base, glow, finish, below = lerp(base, Color(colors.surface2), chosen.gloss))
         },
     )
     return when {
@@ -173,7 +182,11 @@ fun Modifier.themedPanel(shape: Shape = panelShape()): Modifier {
     }
 }
 
-internal fun isLight(color: Int) = Color(color).luminance() > 0.4f
+/** Se uma linha escura aparece melhor que uma clara sobre [color]. */
+internal fun isLight(color: Int) = contrast(color, BLACK) > contrast(color, WHITE)
+
+private const val BLACK = 0xFF000000.toInt()
+private const val WHITE = 0xFFFFFFFF.toInt()
 
 @Composable
 private fun iconStyle(sizeDp: Int): IconStyle {
@@ -205,7 +218,8 @@ fun PreloadIcons(keys: Collection<AppKey>, sizeDp: Int) {
     LaunchedEffect(loader, keys, style, LocalIconVersion.current) {
         // A tela inicial vem primeiro.
         delay(PRELOAD_DELAY_MS)
-        for (key in keys) loader.load(key, style)
+        // Os do alto da lista. Mais do que cabe na memória tiraria de lá justamente eles.
+        for (key in keys.take(loader.capacity(style.sizePx))) loader.load(key, style)
     }
 }
 

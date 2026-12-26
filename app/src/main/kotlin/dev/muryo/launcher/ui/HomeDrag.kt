@@ -1,7 +1,7 @@
 package dev.muryo.launcher.ui
 
-import dev.muryo.launcher.settings.folderKey
-import androidx.compose.ui.layout.LayoutCoordinates
+import dev.muryo.launcher.settings.GRID_ROWS
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -37,6 +38,7 @@ import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -52,6 +54,7 @@ import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.cells
 import dev.muryo.launcher.settings.folderId
+import dev.muryo.launcher.settings.folderKey
 import dev.muryo.launcher.settings.movedTo
 import kotlin.math.abs
 
@@ -86,6 +89,13 @@ class HomeDrag {
     var onto by mutableStateOf<AppKey?>(null)
         private set
 
+    /** Se uma pasta ainda está fechando na frente: a pessoa não vê o que há atrás dela. */
+    internal var cover by mutableStateOf<(() -> Boolean)?>(null)
+    private val hidden: Boolean get() = cover?.invoke() == true
+
+    /** Se um widget cabe onde o dedo está. */
+    internal var accepts: (HomeWidget) -> Boolean = { true }
+
     private fun under(key: AppKey) = cells[key]?.let { it.isAttached && it.boundsInRoot().contains(finger) } == true
 
     internal fun aim() {
@@ -105,7 +115,7 @@ class HomeDrag {
     /** Lugar da tela inicial sob o dedo. */
     val target: SlotRef? by derivedStateOf {
         val at = finger
-        if (item == null || inDrawer || removing) null else places.entries.firstOrNull { it.value.contains(at) }?.key
+        if (item == null || inDrawer || removing || hidden) null else places.entries.firstOrNull { it.value.contains(at) }?.key
     }
 
     /** O app ou a pasta sob o dedo que receberia o app: vale em cima do ícone; ao lado dele, os dois trocam de lugar. */
@@ -118,12 +128,14 @@ class HomeDrag {
         to.takeIf { there.folderId != null || abs(finger.x - place.center.x) <= place.width * JOIN_ZONE }
     }
 
-    /** Onde o widget cairia: o dedo segura o meio dele. */
+    /** Onde o widget cairia: ele anda tantos lugares quanto o dedo andou, na página sob o dedo. `null` onde não cabe. */
     private fun landing(widget: HomeWidget): HomeWidget? {
-        val to = target?.takeIf { it.slots == Slots.GRID }?.index ?: return null
-        val left = minOf((widget.columns - 1) / 2, to % GRID_COLUMNS)
-        val up = minOf((widget.rows - 1) / 2, to % PAGE_SLOTS / GRID_COLUMNS)
-        return widget.movedTo(to - left - up * GRID_COLUMNS)
+        val over = target?.takeIf { it.slots == Slots.GRID } ?: return null
+        val cell = places[over]?.takeIf { it.width > 0 && it.height > 0 } ?: return null
+        val column = widget.at % GRID_COLUMNS + ((finger.x - start.x) / cell.width).roundToInt()
+        val row = widget.at % PAGE_SLOTS / GRID_COLUMNS + ((finger.y - start.y) / cell.height).roundToInt()
+        val at = row.coerceIn(0, GRID_ROWS - 1) * GRID_COLUMNS + column.coerceIn(0, GRID_COLUMNS - 1)
+        return widget.movedTo(over.index / PAGE_SLOTS * PAGE_SLOTS + at).takeIf(accepts)
     }
 
     /** Se [ref] recebe o que está no dedo. */
@@ -135,15 +147,19 @@ class HomeDrag {
     private class Armed(val item: DragItem, val at: Offset, val onStart: () -> Unit)
 
     private var armed: Armed? = null
+
+    /** Onde o dedo segurou o que está arrastando. */
+    private var start = Offset.Zero
     private var pointer: PointerId? = null
+    private val pressed = HashMap<PointerId, Offset>()
 
-    /** [onStart] é chamado se o dedo andar: é a hora de fechar o menu. */
-    fun arm(key: AppKey, from: SlotRef?, folder: String? = null, drawer: Boolean = false, onStart: () -> Unit) =
-        arm(DragItem(key, from, folder, drawer = drawer), onStart)
-
-    fun arm(item: DragItem, onStart: () -> Unit) {
+    /** [by] é o dedo que segurou, e [onStart] é chamado se ele andar: é a hora de fechar o menu. */
+    fun arm(item: DragItem, by: PointerId?, onStart: () -> Unit) {
         // O TalkBack também segura, mas sem dedo na tela.
-        if (pointer != null) armed = Armed(item, finger, onStart)
+        val at = pressed[by] ?: return
+        pointer = by
+        finger = at
+        armed = Armed(item, at, onStart)
     }
 
     fun cancel() {
@@ -153,6 +169,7 @@ class HomeDrag {
     }
 
     internal fun onPointer(event: PointerEvent, slop: Float, onStart: (SlotRef?) -> Unit, onEvent: (HomeEvent) -> Unit) {
+        for (it in event.changes) if (it.pressed && !it.isConsumed) pressed[it.id] = it.position else pressed.remove(it.id)
         val change = event.changes.firstOrNull { it.id == pointer }
             ?: event.changes.firstOrNull { it.pressed && !it.previousPressed }
             ?: return
@@ -170,6 +187,7 @@ class HomeDrag {
             // Sair da pasta a fecha: um tremor do dedo ao segurar não basta.
             if (change.pressed && (finger - it.at).getDistance() > if (inFolder) slop * FOLDER_SLOP else slop) {
                 armed = null
+                start = it.at
                 item = it.item
                 it.onStart()
                 if (!it.item.drawer) onStart(it.item.from)
@@ -199,6 +217,7 @@ class HomeDrag {
         }
         val key = moving.key ?: return null
         if (moving.drawer) {
+            if (hidden) return null
             onto?.let { return DrawerFolderEvent.Join(key, it) }
             return moving.folder?.takeIf { !under(folderKey(it)) }?.let { DrawerFolderEvent.TakeOut(it, key) }
         }
@@ -299,6 +318,13 @@ fun DragLayer(
                 scaleX = LIFTED
                 scaleY = LIFTED
             },
-        ) { if (item.key != null) AppIcon(item.key, iconSize) else Box(Modifier.size(iconSize.dp).themedPanel()) }
+        ) {
+            // Sobre a tela inicial, o que há atrás é o wallpaper.
+            if (item.key != null) CompositionLocalProvider(LocalIconOnLight provides if (drag.inDrawer) null else iconsOnLight()) {
+                AppIcon(item.key, iconSize)
+            } else {
+                Box(Modifier.size(iconSize.dp).themedPanel())
+            }
+        }
     }
 }

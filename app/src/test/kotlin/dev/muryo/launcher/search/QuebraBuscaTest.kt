@@ -48,7 +48,9 @@ class QuebraBuscaTest {
                 val got = index.query(q, used)
                 assertEquals(got.size, got.toSet().size)
                 val n = normalize(q)
-                assertEquals(apps.filter { normalize(it.label).contains(n) }.toSet(), got.toSet())
+                // Os encontros sem contar espaços e sinais vêm depois de todos os exatos.
+                val exact = got.takeWhile { normalize(it.label).contains(n) }
+                assertEquals(apps.filter { normalize(it.label).contains(n) }.toSet(), exact.toSet())
                 if (n.isNotEmpty()) {
                     val starts = got.map { normalize(it.label).startsWith(n) }
                     assertEquals(starts.sortedDescending(), starts)

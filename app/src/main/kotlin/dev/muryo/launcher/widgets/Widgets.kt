@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
+import android.util.Size
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
@@ -29,6 +30,11 @@ class Widgets(private val context: Context) {
     /** O nome que o app deu ao widget. */
     fun name(id: Int): String? =
         attempt("ler o nome do widget") { views[id]?.appWidgetInfo?.loadLabel(context.packageManager) }?.ifBlank { null }
+
+    /** O menor tamanho em que o app aceita mostrar o widget, em pixels. */
+    fun leastSize(id: Int): Size? = attempt("ler o tamanho do widget") {
+        manager.getAppWidgetInfo(id)?.let { Size(it.minResizeWidth, it.minResizeHeight) }
+    }
 
     fun resize(view: View, width: Float, height: Float) {
         attempt("mudar o tamanho do widget") { (view as? AppWidgetHostView)?.updateAppWidgetSize(Bundle(), listOf(SizeF(width, height))) }

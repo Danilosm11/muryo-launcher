@@ -19,6 +19,7 @@ import androidx.core.graphics.createBitmap
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.IconShape
 import dev.muryo.launcher.theme.blue
+import dev.muryo.launcher.theme.contrast
 import dev.muryo.launcher.theme.green
 import dev.muryo.launcher.theme.red
 import java.time.LocalDate
@@ -72,6 +73,9 @@ private const val TONE_FLOOR = 0.35f
 
 /** Um desenho só de linhas cobre pouco do quadro. */
 private const val LINE_COVER = 0.4f
+/** Que parte do desenho precisa sumir no fundo para ele ser repintado. */
+private const val MOSTLY = 0.9f
+private const val FAINT = 1.5
 private const val DARK_LINE = 0xFF16181D.toInt()
 
 class IconLoader(
@@ -87,6 +91,19 @@ class IconLoader(
         override fun sizeOf(key: CacheKey, value: ImageBitmap) = value.width * value.height * 4
     }
 
+    /** Quantos ícones de [sizePx] cabem na memória, com uma folga para os da tela inicial. */
+    fun capacity(sizePx: Int): Int = cache.maxSize() / (sizePx * sizePx * 4).coerceAtLeast(1) * 9 / 10
+
+    /** Só o que muda o desenho: trocar o tema não refaz os ícones que não usam as cores dele. */
+    private fun IconStyle.essential(): IconStyle {
+        val plate = pack != null || tint || shape.cuts
+        return copy(
+            accent = if (tint) accent else 0,
+            surface = if (plate) surface else 0,
+            cornerDp = if (plate && shape == IconShape.AUTO) cornerDp else 0f,
+        )
+    }
+
     private class LoadedPack(val packageName: String, val filter: AppFilter?)
 
     @Volatile private var loadedPack: LoadedPack? = null
@@ -97,7 +114,7 @@ class IconLoader(
 
     fun cached(key: AppKey, style: IconStyle): ImageBitmap? {
         val filter = loadedPack?.takeIf { it.packageName == style.pack }?.filter
-        return cache.get(CacheKey(key, style, filter.dayFor(key, dayOfMonth())))
+        return cache.get(CacheKey(key, style.essential(), filter.dayFor(key, dayOfMonth())))
     }
 
     /** O dia só faz parte da chave dos ícones de calendário; os outros valem para sempre. */
@@ -119,7 +136,7 @@ class IconLoader(
             // Envia à placa de vídeo aqui, e não no quadro em que o ícone aparece.
             bitmap.prepareToDraw()
             bitmap.asImageBitmap().also {
-                val cacheKey = CacheKey(key, style, filter.dayFor(key, day))
+                val cacheKey = CacheKey(key, style.essential(), filter.dayFor(key, day))
                 synchronized(generation) { if (started == generation.get()) cache.put(cacheKey, it) }
             }
         }
@@ -273,21 +290,38 @@ class IconLoader(
         if (onLight == null) return null
         val pixels = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
         var solid = 0
-        var light = 0L
-        var tint = 0L
-        for (pixel in pixels) {
-            if (Color.alpha(pixel) < 128) continue
-            val r = red(pixel)
-            val g = green(pixel)
-            val b = blue(pixel)
+        var lost = 0
+        var left = width
+        var right = -1
+        var top = height
+        var bottom = -1
+        pixels.forEachIndexed { i, pixel ->
+            if (Color.alpha(pixel) < 128) return@forEachIndexed
             solid++
-            light += (r * 2 + g * 7 + b) / 10
-            tint += maxOf(r, g, b) - minOf(r, g, b)
+            if (vanishes(pixel, onLight)) lost++
+            left = minOf(left, i % width)
+            right = maxOf(right, i % width)
+            top = minOf(top, i / width)
+            bottom = i / width
         }
-        // Desenhos cheios ou coloridos se destacam sozinhos.
-        if (solid == 0 || solid > pixels.size * LINE_COVER || tint / solid > 40) return null
-        val lost = if (onLight) light / solid > 150 else light / solid < 90
-        return if (lost) PorterDuffColorFilter(if (onLight) DARK_LINE else Color.WHITE, PorterDuff.Mode.SRC_IN) else null
+        if (solid == 0) return null
+        // Desenhos cheios se destacam sozinhos. A conta é sobre o tamanho do desenho, que pode estar encolhido num formato.
+        val side = maxOf(right - left, bottom - top) + 1
+        if (solid > side * side * LINE_COVER) return null
+        // Com duas cores, uma só apagaria os detalhes: só vale se quase tudo sumiria.
+        if (lost < solid * MOSTLY) return null
+        return PorterDuffColorFilter(if (onLight) DARK_LINE else Color.WHITE, PorterDuff.Mode.SRC_IN)
+    }
+
+    private fun vanishes(pixel: Int, onLight: Boolean): Boolean {
+        val r = red(pixel)
+        val g = green(pixel)
+        val b = blue(pixel)
+        val light = (r * 2 + g * 7 + b) / 10
+        val grey = maxOf(r, g, b) - minOf(r, g, b) <= 40
+        if (onLight) return grey && light > 150
+        // Um azul bem escuro some no escuro como o preto; uma cor viva, não.
+        return grey && light < 90 || contrast(pixel or 0xFF000000.toInt(), DARK_LINE) < FAINT
     }
 
     private fun Canvas.drawSurface(style: IconStyle) {
@@ -299,8 +333,12 @@ class IconLoader(
 
     private fun Drawable.drawCentered(canvas: Canvas, size: Int, scale: Float) {
         val side = (size * scale).roundToInt()
-        val start = (size - side) / 2
-        setBounds(start, start, start + side, start + side)
+        // Um desenho que não é quadrado cabe inteiro, sem esticar.
+        val longest = maxOf(intrinsicWidth, intrinsicHeight)
+        val even = this is AdaptiveIconDrawable || intrinsicWidth <= 0 || intrinsicHeight <= 0
+        val wide = if (even) side else (side.toFloat() * intrinsicWidth / longest).roundToInt().coerceAtLeast(1)
+        val tall = if (even) side else (side.toFloat() * intrinsicHeight / longest).roundToInt().coerceAtLeast(1)
+        setBounds((size - wide) / 2, (size - tall) / 2, (size + wide) / 2, (size + tall) / 2)
         draw(canvas)
     }
 

@@ -1,19 +1,9 @@
 package dev.muryo.launcher.ui
 
-import dev.muryo.launcher.settings.GestureAction
-import dev.muryo.launcher.settings.Gesture
-import androidx.compose.ui.graphics.luminance
-import dev.muryo.launcher.settings.WidgetLook
-import dev.muryo.launcher.settings.spaced
-import androidx.compose.foundation.layout.width
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -40,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,7 +48,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -82,17 +73,24 @@ import dev.muryo.launcher.settings.GRID_COLUMNS
 import dev.muryo.launcher.settings.GRID_PAGES
 import dev.muryo.launcher.settings.GRID_ROWS
 import dev.muryo.launcher.settings.GRID_SLOTS
+import dev.muryo.launcher.settings.Gesture
+import dev.muryo.launcher.settings.GestureAction
+import dev.muryo.launcher.settings.Moment
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.PAGE_SLOTS
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
+import dev.muryo.launcher.settings.WidgetLook
 import dev.muryo.launcher.settings.cells
 import dev.muryo.launcher.settings.current
+import dev.muryo.launcher.settings.fits
 import dev.muryo.launcher.settings.folderId
 import dev.muryo.launcher.settings.folderKey
 import dev.muryo.launcher.settings.pages
+import dev.muryo.launcher.settings.spaced
 import dev.muryo.launcher.settings.visible
+import dev.muryo.launcher.ui.settings.title
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -118,6 +116,9 @@ sealed interface HomeEvent {
 
     data object OpenNotifications : HomeEvent
     data object LockScreen : HomeEvent
+
+    /** O app de um gesto foi desinstalado. */
+    data object GestureAppGone : HomeEvent
     data object AddWidget : HomeEvent
     data class MoveWidget(val id: Int, val to: Int) : HomeEvent
     data class ResizeWidget(val id: Int, val columns: Int, val rows: Int) : HomeEvent
@@ -125,7 +126,7 @@ sealed interface HomeEvent {
     data class StyleWidget(val id: Int, val look: WidgetLook) : HomeEvent
 
     /** [now] é a hora do toque, para o tempo sair certo mesmo se demorar a gravar. */
-    data class ToggleStopwatch(val id: Int, val now: Long) : HomeEvent
+    data class ToggleStopwatch(val id: Int, val now: Moment) : HomeEvent
     data class ResetStopwatch(val id: Int) : HomeEvent
     data class OpenFolder(val id: String, val from: Rect? = null) : HomeEvent
     data class AskFolderName(val id: String) : HomeEvent
@@ -158,7 +159,6 @@ fun HomeScreen(
     val homePresses = LocalHomePresses.current
     var menuAt by remember(homePresses) { mutableStateOf<Offset?>(null) }
     var dragged by remember { mutableFloatStateOf(0f) }
-    var pressesAtStart by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val swipePx = with(density) { SWIPE_DISTANCE.toPx() }
     val screenName = stringResource(R.string.section_home)
@@ -184,10 +184,15 @@ fun HomeScreen(
             GestureAction.SEARCH -> onEvent(HomeEvent.OpenSearch)
             GestureAction.DRAWER -> onEvent(HomeEvent.OpenDrawer)
             GestureAction.SETTINGS -> onEvent(HomeEvent.OpenSettings)
-            GestureAction.APP -> gesture.app?.let { apps.keys.current(it) }?.let { onEvent(HomeEvent.Launch(it)) }
+            GestureAction.APP -> onEvent(gesture.app?.let { apps.keys.current(it) }?.let(HomeEvent::Launch) ?: HomeEvent.GestureAppGone)
         }
     }
-    val doubleTap by rememberUpdatedState { run(settings.gestures.doubleTap) }
+    // Os gestos não existem para quem usa o TalkBack: cada um vira uma ação com nome.
+    val spokenGestures = listOf(settings.gestures.doubleTap, settings.gestures.swipeDown)
+        .filter { it.action != GestureAction.NONE && it.action != GestureAction.DRAWER }.distinct().map { gesture ->
+            val app = gesture.app?.takeIf { gesture.action == GestureAction.APP }?.let { apps.keys.current(it) }?.let(apps::get)
+            CustomAccessibilityAction(if (app != null) stringResource(R.string.open_app, app.spoken) else stringResource(gesture.action.title)) { run(gesture); true }
+        }
     val dragging = LocalHomeDrag.current?.item != null
     LaunchedEffect(dragging) { if (dragging) folderOpen = false }
 
@@ -195,36 +200,33 @@ fun HomeScreen(
         Modifier
             .fillMaxSize()
             // Recomeça junto com o estado do menu; senão, gravaria no estado antigo.
-            .pointerInput(homePresses) { detectTapGestures(onDoubleTap = { doubleTap() }, onLongPress = { menuAt = it }) }
-            .semantics {
-                contentDescription = screenName
-                onLongClick { menuAt = Offset.Zero; true }
-                // O gesto de puxar não existe para quem usa o TalkBack.
-                customActions = listOf(CustomAccessibilityAction(openDrawer) { onEvent(HomeEvent.OpenDrawer); true })
-            }
-            .draggable(
-                state = rememberDraggableState { delta ->
+            .homeGestures(
+                homePresses,
+                onDoubleTap = { run(settings.gestures.doubleTap) },
+                onHold = { menuAt = it },
+                onPullStart = { dragged = 0f },
+                onPull = { delta ->
                     dragged += delta
                     onDrag(delta)
                 },
-                orientation = Orientation.Vertical,
-                onDragStarted = {
-                    dragged = 0f
-                    pressesAtStart = homePresses
-                },
-                onDragStopped = { velocity ->
+                onPullEnd = { velocity ->
                     val opens = velocity < -SWIPE_VELOCITY || (dragged < -swipePx && velocity < SWIPE_VELOCITY)
-                    // O botão de início no meio do arraste desiste dele.
                     val down = velocity > SWIPE_VELOCITY || (dragged > swipePx && velocity > -SWIPE_VELOCITY)
-                    if (opens && pressesAtStart == homePresses) {
+                    if (opens) {
                         onEvent(HomeEvent.OpenDrawer)
                     } else {
                         onDragCancel()
                         // Puxar para cima e voltar atrás é só desistir da gaveta.
-                        if (down && dragged > swipePx / 2 && pressesAtStart == homePresses) run(settings.gestures.swipeDown)
+                        if (down && dragged > swipePx / 2) run(settings.gestures.swipeDown)
                     }
                 },
-            ),
+                onPullCancel = onDragCancel,
+            )
+            .semantics {
+                contentDescription = screenName
+                onLongClick { menuAt = Offset.Zero; true }
+                customActions = listOf(CustomAccessibilityAction(openDrawer) { onEvent(HomeEvent.OpenDrawer); true }) + spokenGestures
+            },
     ) {
         // Sem o teclado na conta: ele abre sobre a gaveta, e aqui só faria a tela se refazer escondida.
         Column(
@@ -233,8 +235,7 @@ fun HomeScreen(
         ) {
             if (home.search == SearchPlace.TOP) SearchBar { onEvent(HomeEvent.OpenSearch) }
             if (home.clockEnabled) Clock()
-            // Letras escuras são sinal de wallpaper claro.
-            CompositionLocalProvider(LocalIconOnLight provides (LocalWallpaperInk.current.color.luminance() < 0.4f)) {
+            CompositionLocalProvider(LocalIconOnLight provides iconsOnLight()) {
                 if (gridAvailable) SlotPages(settings, apps, send, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
                 if (home.rowEnabled) SlotRow(Slots.ROW, settings, apps, send, Modifier.testTag("fileira"))
             }
@@ -377,6 +378,8 @@ private fun SlotPages(
         // Os lugares do widget que está no dedo voltam a receber, para dar para movê-lo só um passo.
         val lifted = drag?.item?.widget?.id
         val under = remember(home.widgets, lifted) { home.widgets.filter { it.id != lifted }.flatMapTo(HashSet()) { it.cells } }
+        val installed = apps.keys
+        if (drag != null) SideEffect { drag.accepts = { home.fits(it, installed) } }
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = count.value > 1) { page ->
             Box(Modifier.fillMaxSize()) {
                 for (at in 0 until PAGE_SLOTS) {
@@ -385,16 +388,16 @@ private fun SlotPages(
                     val app = entryAt(keys[ref.index], apps)
                     Box(
                         Modifier.offset(left + cell.width * (at % GRID_COLUMNS), above + cell.height * (at / GRID_COLUMNS)).size(cell)
-                            .testTag("grade-${ref.index}").then(if (app == null) Modifier.dropTarget(ref) else Modifier),
+                            .testTag("grade-${ref.index}").dropTarget(ref, app?.key),
                         Alignment.Center,
-                    ) { if (app != null) Slot(ref, GRID_SLOTS, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth(), under) }
+                    ) { if (app != null) Slot(ref, GRID_SLOTS, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth(), under, target = false) }
                 }
                 for (widget in home.widgets) {
                     if (widget.at / PAGE_SLOTS != page) continue
                     val at = widget.at % PAGE_SLOTS
                     key(widget.id) {
                         WidgetBox(
-                            home, widget, onEvent,
+                            home, widget, installed, onEvent,
                             Modifier.offset(left + cell.width * (at % GRID_COLUMNS), above + cell.height * (at / GRID_COLUMNS))
                                 .size(cell.width * widget.columns, cell.height * widget.rows),
                         )
@@ -419,7 +422,7 @@ private fun TurnPages(drag: HomeDrag, pager: PagerState, bounds: () -> Rect) {
             val at = drag.finger
             val area = bounds()
             when {
-                drag.item == null || at.y !in area.top..area.bottom -> 0
+                drag.item == null || drag.inDrawer || at.y !in area.top..area.bottom -> 0
                 at.x < area.left + edge -> -1
                 at.x > area.right - edge -> 1
                 else -> 0
@@ -473,15 +476,19 @@ private fun Slot(
     onEvent: (HomeEvent) -> Unit,
     modifier: Modifier,
     blocked: Set<Int> = emptySet(),
+    /** Na grade, quem recebe o que é solto é o lugar inteiro. */
+    target: Boolean = true,
 ) {
     var menu by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val description = app?.spoken ?: stringResource(R.string.add_app)
     val folder = app?.key?.folderId
     val icon = remember { arrayOfNulls<Rect>(1) }
+    val held = remember { Held() }
     val drag = LocalHomeDrag.current
     Column(
         modifier
-            .dropTarget(ref, app?.key)
+            .then(if (target) Modifier.dropTarget(ref, app?.key) else Modifier)
+            .noting(held)
             .graphicsLayer { alpha = if (drag?.item?.from == ref) 0.3f else 1f }
             .semantics(mergeDescendants = true) { contentDescription = description }
             .then(if (app != null) Modifier.spokenBadge(app.key) else Modifier)
@@ -498,7 +505,7 @@ private fun Slot(
                 onLongClick = {
                     if (app != null) {
                         menu = true
-                        drag?.arm(app.key, ref) { menu = false }
+                        drag?.arm(DragItem(app.key, ref), held.pointer) { menu = false }
                     } else {
                         onEvent(HomeEvent.PickFor(ref))
                     }
@@ -513,7 +520,7 @@ private fun Slot(
                 // O dock tem o fundo do tema; a fileira fica direto sobre o wallpaper.
                 val ink = LocalWallpaperInk.current
                 if (ref.slots == Slots.DOCK) {
-                    Text("+", color = Color(LocalColors.current.accent), fontSize = 24.sp)
+                    Text("+", color = Color(LocalColors.current.text), fontSize = 24.sp)
                 } else {
                     Text("+", color = ink.color, fontSize = 24.sp, style = LocalTextStyle.current.copy(shadow = ink.shadow))
                 }
