@@ -12,6 +12,7 @@ import android.content.res.XmlResourceParser
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.ui.MuryoTheme
+import dev.muryo.launcher.ui.settings.WallpaperSection
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.lang.reflect.Proxy
@@ -86,7 +88,7 @@ class FactoryWallpapersTest {
         return Foreign(
             base,
             mapOf("raw/resources_info" to 1, "drawable/wallpaper_001" to 2, "drawable/wallpaper_002" to 3, "drawable/estragado" to 4),
-            mapOf(1 to json.toByteArray(), 2 to png(90, 190), 3 to png(90, 190), 4 to "não é imagem".toByteArray()),
+            mapOf(1 to json.toByteArray(), 2 to png(90, 200), 3 to png(90, 200), 4 to "não é imagem".toByteArray()),
         )
     }
 
@@ -177,6 +179,24 @@ class FactoryWallpapersTest {
         rule.onNodeWithContentDescription("Wallpaper 1").performClick()
         rule.onNodeWithText("Abrir Papéis").performClick()
         assertEquals(listOf("s2", "a", "Papéis"), picked)
+    }
+
+    @Test
+    fun aMiniaturaDeImagemDeitadaNaoFicaBaixa() {
+        val image = FactoryWallpaper("d", Maker.PHONE) { png(2000, 900).inputStream() }
+        assertEquals(true, image.thumbnail(90)!!.height >= 195)
+    }
+
+    @Test
+    fun aLinhaDasConfiguracoesAbreOsDoCelular() {
+        var opened = 0
+        rule.setContent {
+            MuryoTheme(MuryoSettings(), null, null) {
+                Column { WallpaperSection(MuryoSettings(), {}, emptyList(), onChange = {}, onFactory = { opened++ }) }
+            }
+        }
+        rule.onNodeWithText("Wallpapers do celular").performClick()
+        assertEquals(1, opened)
     }
 
     @Test

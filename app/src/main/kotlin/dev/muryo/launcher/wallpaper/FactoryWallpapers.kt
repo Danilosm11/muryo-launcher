@@ -28,6 +28,9 @@ enum class Maker { ANDROID, SAMSUNG, PHONE }
 class FactoryWallpaper(val id: String, val maker: Maker, val open: () -> InputStream)
 
 private const val TAG = "Muryo"
+
+/** A altura da miniatura para cada unidade de largura. */
+private const val TALL = 19.5f / 9
 private const val SAMSUNG = "com.samsung.android.wallpaper.res"
 private const val PARTNER = "com.android.launcher3.action.PARTNER_CUSTOMIZATION"
 private const val LIVE_PICKER = "com.android.wallpaper.livepicker"
@@ -136,7 +139,9 @@ private fun FactoryWallpaper.bounds(): BitmapFactory.Options? = try {
 fun FactoryWallpaper.thumbnail(width: Int): Bitmap? {
     val bounds = bounds() ?: return null
     return try {
-        val options = BitmapFactory.Options().apply { inSampleSize = (bounds.outWidth / width).coerceAtLeast(1) }
+        // Uma imagem deitada é cortada dos lados: quem manda ali é a altura.
+        val tall = (width * TALL).toInt()
+        val options = BitmapFactory.Options().apply { inSampleSize = minOf(bounds.outWidth / width, bounds.outHeight / tall).coerceAtLeast(1) }
         open().use { BitmapFactory.decodeStream(it, null, options) }
     } catch (e: Exception) {
         Log.w(TAG, "Miniatura não feita", e)

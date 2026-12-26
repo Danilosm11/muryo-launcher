@@ -10,9 +10,14 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import androidx.core.graphics.createBitmap
 import dev.muryo.launcher.settings.AeroTheme
+import dev.muryo.launcher.settings.AngelcoreTheme
 import dev.muryo.launcher.settings.CatppuccinMochaTheme
+import dev.muryo.launcher.settings.CybercoreTheme
+import dev.muryo.launcher.settings.DreamcoreTheme
 import dev.muryo.launcher.settings.FrutigerAeroTheme
 import dev.muryo.launcher.settings.FrutigerMetroTheme
+import dev.muryo.launcher.settings.GalaxyAeroTheme
+import dev.muryo.launcher.settings.GalaxyMetroTheme
 import dev.muryo.launcher.settings.RetroTheme
 import java.util.Random
 import kotlin.math.PI
@@ -30,6 +35,11 @@ fun themeWallpaper(themeId: String, width: Int, height: Int): Bitmap? {
         FrutigerMetroTheme.id -> Scene::metro
         RetroTheme.id -> Scene::pixels
         CatppuccinMochaTheme.id -> Scene::catOnTheHill
+        GalaxyAeroTheme.id -> Scene::galaxy
+        GalaxyMetroTheme.id -> Scene::orbits
+        AngelcoreTheme.id -> Scene::wings
+        CybercoreTheme.id -> Scene::circuits
+        DreamcoreTheme.id -> Scene::doorInTheSky
         else -> return null
     }
     val image = createBitmap(width, height)
@@ -38,39 +48,39 @@ fun themeWallpaper(themeId: String, width: Int, height: Int): Bitmap? {
 }
 
 /** Uma cor `0xRRGGBB` com a opacidade [alpha]. */
-private fun ink(rgb: Int, alpha: Float = 1f): Int = ((alpha.coerceIn(0f, 1f) * 255).toInt() shl 24) or rgb
+internal fun ink(rgb: Int, alpha: Float = 1f): Int = ((alpha.coerceIn(0f, 1f) * 255).toInt() shl 24) or rgb
 
-private const val WHITE = 0xFFFFFF
+internal const val WHITE = 0xFFFFFF
 
-private class Scene(val canvas: Canvas, val w: Float, val h: Float) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+internal class Scene(val canvas: Canvas, val w: Float, val h: Float) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
 
     // Sempre o mesmo desenho: a prévia tem de ser igual ao wallpaper.
-    private val random = Random(7)
-    private fun between(from: Float, to: Float) = from + (to - from) * random.nextFloat()
+    val random = Random(7)
+    fun between(from: Float, to: Float) = from + (to - from) * random.nextFloat()
 
-    private fun fill(vararg colors: Int, from: Float = 0f, to: Float = h) {
+    fun fill(vararg colors: Int, from: Float = 0f, to: Float = h) {
         paint.shader = LinearGradient(0f, from, 0f, to, colors, null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, paint)
     }
 
-    private fun glow(x: Float, y: Float, radius: Float, rgb: Int, alpha: Float) {
+    fun glow(x: Float, y: Float, radius: Float, rgb: Int, alpha: Float) {
         paint.shader = RadialGradient(
             x, y, radius, intArrayOf(ink(rgb, alpha), ink(rgb, alpha * 0.45f), ink(rgb, 0f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP,
         )
         canvas.drawCircle(x, y, radius, paint)
     }
 
-    private fun disc(x: Float, y: Float, radius: Float, color: Int) = shape(Path().apply { addCircle(x, y, radius, Path.Direction.CW) }, color)
+    fun disc(x: Float, y: Float, radius: Float, color: Int) = shape(Path().apply { addCircle(x, y, radius, Path.Direction.CW) }, color)
 
-    private fun shape(path: Path, color: Int) {
+    fun shape(path: Path, color: Int) {
         paint.shader = null
         paint.color = color
         canvas.drawPath(path, paint)
         paint.color = ink(0)
     }
 
-    private fun ring(x: Float, y: Float, radius: Float, width: Float, color: Int) {
+    fun ring(x: Float, y: Float, radius: Float, width: Float, color: Int) {
         paint.shader = null
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = width
@@ -81,10 +91,10 @@ private class Scene(val canvas: Canvas, val w: Float, val h: Float) {
     }
 
     /** Altura de um morro em [x], de 0 a 1. */
-    private fun ridge(at: Float, wave: Float, shift: Float, x: Float) =
+    fun ridge(at: Float, wave: Float, shift: Float, x: Float) =
         h * (at + wave * (sin(2 * PI * (x * 0.8 + shift)) + 0.4 * sin(2 * PI * (x * 1.7 + shift * 2.3))).toFloat())
 
-    private fun hill(at: Float, wave: Float, shift: Float, top: Int, bottom: Int, fade: Float = 0.25f) {
+    fun hill(at: Float, wave: Float, shift: Float, top: Int, bottom: Int, fade: Float = 0.25f) {
         val path = Path().apply {
             moveTo(0f, h)
             for (step in 0..STEPS) lineTo(w * step / STEPS, ridge(at, wave, shift, step.toFloat() / STEPS))
@@ -111,7 +121,7 @@ private class Scene(val canvas: Canvas, val w: Float, val h: Float) {
         for ((x, y, r) in BUBBLES) bubble(x * w, y * h, r * w)
     }
 
-    private fun cloud(x: Float, y: Float, size: Float) {
+    fun cloud(x: Float, y: Float, size: Float) {
         repeat(26) {
             val side = between(-1f, 1f)
             val lift = (1 - side * side) * between(0f, 0.42f)
@@ -137,7 +147,7 @@ private class Scene(val canvas: Canvas, val w: Float, val h: Float) {
         }
     }
 
-    private fun bubble(x: Float, y: Float, r: Float) {
+    fun bubble(x: Float, y: Float, r: Float) {
         if (r <= 0f) return
         paint.shader = RadialGradient(
             x, y, r, intArrayOf(ink(WHITE, 0.04f), ink(0xCFF4FF, 0.14f), ink(WHITE, 0.62f)), floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP,

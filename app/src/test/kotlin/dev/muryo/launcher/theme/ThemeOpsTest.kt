@@ -93,7 +93,7 @@ class ThemeOpsTest {
 
     @Test
     fun claroEEscuroVemProntosESaoLegiveis() {
-        assertEquals(listOf("Muryo", "Escuro", "Claro", "Frutiger Aero", "Aero", "Frutiger Metro", "Retrô", "Catppuccin Mocha"), BuiltInThemes.map { it.name })
+        assertEquals(listOf("Muryo", "Escuro", "Claro", "Frutiger Aero", "Aero", "Galaxy Aero", "Frutiger Metro", "Galaxy Metro", "Retrô", "Catppuccin Mocha", "Angelcore", "Cybercore", "Dreamcore"), BuiltInThemes.map { it.name })
         for (theme in BuiltInThemes) {
             val c = theme.colors
             for (behind in listOf(c.background, c.surface)) for (ink in listOf(c.text, c.accent, c.alert)) {

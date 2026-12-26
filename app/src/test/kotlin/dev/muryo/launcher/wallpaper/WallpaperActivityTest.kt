@@ -67,6 +67,24 @@ class WallpaperActivityTest {
         assertTrue(!screen.get().isFinishing)
     }
 
+    private fun WallpaperActivity.step(): String {
+        val field = WallpaperActivity::class.java.getDeclaredMethod("getStep").apply { isAccessible = true }
+        return field.invoke(this)!!.javaClass.simpleName
+    }
+
+    @Test
+    fun abertaNosWallpapersDoCelularMostraAGradeEVoltaDaPreviaParaEla() {
+        val intent = android.content.Intent(androidx.test.core.app.ApplicationProvider.getApplicationContext(), WallpaperActivity::class.java)
+            .putExtra(WallpaperActivity.EXTRA_FACTORY, true)
+        val screen = Robolectric.buildActivity(WallpaperActivity::class.java, intent).setup()
+        waitFor("a grade não abriu") { screen.get().step() == "Factory" }
+        screen.get().keeps(png)
+        waitFor("a prévia não abriu") { screen.get().step() == "Frame" }
+        screen.get().onBackPressedDispatcher.onBackPressed()
+        waitFor("voltar não levou à grade") { screen.get().step() == "Factory" }
+        assertTrue(!screen.get().isFinishing)
+    }
+
     @Test
     fun copiasEsquecidasSaoApagadas() {
         val old = Robolectric.buildActivity(WallpaperActivity::class.java).get()

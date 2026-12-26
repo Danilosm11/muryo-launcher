@@ -244,8 +244,99 @@ val CatppuccinMochaTheme = MuryoTheme(
     origin = ThemeOrigin.BUILT_IN,
 )
 
+/** O vidro do Aero no espaço: nebulosa roxa, planeta e brilho. */
+val GalaxyAeroTheme = MuryoTheme(
+    id = "galaxy-aero",
+    name = "Galaxy Aero",
+    colors = ThemeColors(
+        background = 0xFF0F0A26.toInt(),
+        surface = 0xFF1A1240.toInt(),
+        surface2 = 0xFF33256E.toInt(),
+        text = 0xFFF8F5FF.toInt(),
+        accent = 0xFFC9ABFF.toInt(),
+        border = 0xFF8C6FE0.toInt(),
+        alert = 0xFFFF9DB0.toInt(),
+    ),
+    borders = Borders(cornerDp = 22f, widthDp = 1f),
+    origin = ThemeOrigin.BUILT_IN,
+    finish = Finish(glass = 0.3f, gloss = 0.45f),
+)
+
+/** As formas chapadas do Metro no espaço, com amarelo de destaque. */
+val GalaxyMetroTheme = MuryoTheme(
+    id = "galaxy-metro",
+    name = "Galaxy Metro",
+    colors = ThemeColors(
+        background = 0xFF171038.toInt(),
+        surface = 0xFF231A4E.toInt(),
+        surface2 = 0xFF3A2C78.toInt(),
+        text = 0xFFFFFFFF.toInt(),
+        accent = 0xFFFFD23F.toInt(),
+        border = 0xFF27C4F5.toInt(),
+        alert = 0xFFFF8FAB.toInt(),
+    ),
+    borders = Borders(cornerDp = 6f, widthDp = 2f),
+    origin = ThemeOrigin.BUILT_IN,
+)
+
+/** Creme, ouro e nuvens. */
+val AngelcoreTheme = MuryoTheme(
+    id = "angelcore",
+    name = "Angelcore",
+    colors = ThemeColors(
+        background = 0xFFFFF8EC.toInt(),
+        surface = 0xFFFFFDF7.toInt(),
+        surface2 = 0xFFF3E3C3.toInt(),
+        text = 0xFF46361F.toInt(),
+        accent = 0xFF7D5100.toInt(),
+        border = 0xFFD4AE5E.toInt(),
+        alert = 0xFFA3201A.toInt(),
+    ),
+    borders = Borders(cornerDp = 24f, widthDp = 1.5f),
+    origin = ThemeOrigin.BUILT_IN,
+    finish = Finish(glass = 0.25f, gloss = 0.6f),
+)
+
+/** Quase preto com neon e cantos retos, como uma tela de máquina. */
+val CybercoreTheme = MuryoTheme(
+    id = "cybercore",
+    name = "Cybercore",
+    colors = ThemeColors(
+        background = 0xFF04070D.toInt(),
+        surface = 0xFF0A131F.toInt(),
+        surface2 = 0xFF11283C.toInt(),
+        text = 0xFFE8FCFF.toInt(),
+        accent = 0xFF19F0D0.toInt(),
+        border = 0xFF0FB5D6.toInt(),
+        alert = 0xFFFF6391.toInt(),
+    ),
+    borders = Borders(cornerDp = 4f, widthDp = 1.5f),
+    origin = ThemeOrigin.BUILT_IN,
+)
+
+/** Lilás claro de um sonho estranho. */
+val DreamcoreTheme = MuryoTheme(
+    id = "dreamcore",
+    name = "Dreamcore",
+    colors = ThemeColors(
+        background = 0xFFF5EEFF.toInt(),
+        surface = 0xFFFCF8FF.toInt(),
+        surface2 = 0xFFE0CCF7.toInt(),
+        text = 0xFF2C1E4C.toInt(),
+        accent = 0xFF6A2C9E.toInt(),
+        border = 0xFFA488D4.toInt(),
+        alert = 0xFFA11C49.toInt(),
+    ),
+    borders = Borders(cornerDp = 20f, widthDp = 1f),
+    origin = ThemeOrigin.BUILT_IN,
+    finish = Finish(glass = 0.2f, gloss = 0.5f),
+)
+
 /** Os que têm um wallpaper só deles. */
-val SpecialThemes = listOf(FrutigerAeroTheme, AeroTheme, FrutigerMetroTheme, RetroTheme, CatppuccinMochaTheme)
+val SpecialThemes = listOf(
+    FrutigerAeroTheme, AeroTheme, GalaxyAeroTheme, FrutigerMetroTheme, GalaxyMetroTheme, RetroTheme,
+    CatppuccinMochaTheme, AngelcoreTheme, CybercoreTheme, DreamcoreTheme,
+)
 
 /** Os que já vêm no app. */
 val BuiltInThemes = listOf(BuiltInTheme, DarkTheme, LightTheme) + SpecialThemes
