@@ -254,4 +254,23 @@
     <string name="open_app">Abrir %1$s</string>
     <string name="gesture_app_gone">O app deste gesto não está instalado. Escolha outro em Configurações, Gestos</string>
     <string name="lock_not_ready">O Android ainda está ligando essa função. Tente de novo em instantes</string>
+    <string name="lock_home">Bloquear a tela inicial</string>
+    <string name="unlock_home">Desbloquear a tela inicial</string>
+    <string name="lock_home_hint">Nada sai do lugar nem é removido sem querer. Os apps continuam abrindo.</string>
+    <string name="home_locked">Tela inicial bloqueada</string>
+    <string name="home_unlocked">Tela inicial desbloqueada</string>
+    <string name="recents">Usados por último</string>
+    <string name="recents_hint">Uma fila no alto da gaveta com os últimos apps que você abriu pelo Muryo.</string>
+    <string name="letters">Letras do lado</string>
+    <string name="letters_hint">Toque ou deslize pelas letras para pular na lista de apps.</string>
+    <string name="search_web">Procurar na internet</string>
+    <string name="search_store">Procurar na Play Store</string>
+    <string name="search_failed">Nenhum app para fazer esta busca</string>
+    <string name="copy">Copiar</string>
+    <string name="special_themes">Temas especiais</string>
+    <string name="special_themes_hint">Cada um tem um wallpaper próprio.</string>
+    <string name="with_wallpaper">Com o wallpaper</string>
+    <string name="only_colors">Só as cores</string>
+    <string name="with_wallpaper_hint">O wallpaper entra no lugar do atual, só na tela inicial.</string>
+    <string name="wallpaper_failed">Não foi possível trocar o wallpaper</string>
 </resources>

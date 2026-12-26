@@ -1,8 +1,7 @@
 package dev.muryo.launcher
 
-import dev.muryo.launcher.ui.settings.GestureSection
-import dev.muryo.launcher.apps.LockService
 import android.app.NotificationManager
+import android.app.WallpaperManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -60,10 +59,12 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.muryo.launcher.apps.BadgeService
+import dev.muryo.launcher.apps.LockService
 import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.icons.IconPackInfo
 import dev.muryo.launcher.settings.ImportedFont
 import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.MuryoTheme as MuryoThemeData
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.settings.addFont
 import dev.muryo.launcher.settings.deleteFont
@@ -80,6 +81,7 @@ import dev.muryo.launcher.ui.darkBarIcons
 import dev.muryo.launcher.ui.settings.AnimationSection
 import dev.muryo.launcher.ui.settings.DrawerSection
 import dev.muryo.launcher.ui.settings.FontSection
+import dev.muryo.launcher.ui.settings.GestureSection
 import dev.muryo.launcher.ui.settings.HomeSection
 import dev.muryo.launcher.ui.settings.IconSection
 import dev.muryo.launcher.ui.settings.Section
@@ -89,6 +91,8 @@ import dev.muryo.launcher.ui.settings.WallpaperSection
 import dev.muryo.launcher.wallpaper.WallpaperActivity
 import dev.muryo.launcher.wallpaper.WallpaperPicker
 import dev.muryo.launcher.wallpaper.WallpaperPickers
+import dev.muryo.launcher.wallpaper.applyWallpaper
+import dev.muryo.launcher.wallpaper.themeWallpaper
 import java.io.IOException
 import java.io.InputStream
 import java.time.LocalDate
@@ -185,6 +189,7 @@ class SettingsActivity : ComponentActivity() {
                 // Arquivos .ron não têm um tipo próprio no Android.
                 onImport = { choose(pickTheme) },
                 onImportSeen = { themeResult = null },
+                onWallpaper = ::useWallpaper,
             )
             return
         }
@@ -247,6 +252,21 @@ class SettingsActivity : ComponentActivity() {
                 title, Modifier.padding(start = 4.dp).semantics { heading() },
                 color = ink, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+
+    /** Só na tela inicial: a de bloqueio continua como a pessoa deixou. */
+    private fun useWallpaper(theme: MuryoThemeData) {
+        val screen = windowManager.maximumWindowMetrics.bounds
+        // Fora do ciclo da tela: o Android pode recriá-la quando o wallpaper muda.
+        app.scope.launch {
+            val done = withContext(Dispatchers.IO) {
+                val image = themeWallpaper(theme.id, minOf(screen.width(), screen.height()), maxOf(screen.width(), screen.height()))
+                image != null && applyWallpaper(app, app.settingsStore, image, WallpaperManager.FLAG_SYSTEM)
+            }
+            withContext(Dispatchers.Main) {
+                Toast.makeText(app, if (done) R.string.wallpaper_done else R.string.wallpaper_failed, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

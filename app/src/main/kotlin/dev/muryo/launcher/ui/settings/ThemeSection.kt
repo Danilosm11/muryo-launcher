@@ -1,6 +1,7 @@
 package dev.muryo.launcher.ui.settings
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,13 +21,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.settings.BORDER_WIDTH_RANGE
@@ -34,6 +38,7 @@ import dev.muryo.launcher.settings.BuiltInThemes
 import dev.muryo.launcher.settings.CORNER_RANGE
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.MuryoTheme
+import dev.muryo.launcher.settings.SpecialThemes
 import dev.muryo.launcher.settings.ThemeColors
 import dev.muryo.launcher.settings.ThemeOrigin
 import dev.muryo.launcher.settings.activeTheme
@@ -87,11 +92,13 @@ fun ThemeSection(
     result: ImportResult?,
     onImport: () -> Unit,
     onImportSeen: () -> Unit,
+    onWallpaper: (MuryoTheme) -> Unit = {},
 ) {
     val active = settings.activeTheme
     var draft by remember(active) { mutableStateOf(active) }
     val scroll = rememberScrollState()
     var editing by remember { mutableStateOf<ColorSlot?>(null) }
+    var special by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         ThemePreview(draft)
@@ -113,10 +120,16 @@ fun ThemeSection(
         }
         Column(Modifier.weight(1f).verticalScroll(scroll)) {
             Heading(stringResource(R.string.my_themes))
-            for (theme in BuiltInThemes + settings.themes) {
+            for (theme in BuiltInThemes - SpecialThemes.toSet() + settings.themes) {
                 key(theme.id) { ThemeRow(theme, selected = theme.id == active.id, onUpdate) }
             }
             ActionRow(stringResource(R.string.import_theme), stringResource(R.string.import_theme_hint), onClick = onImport)
+
+            Heading(stringResource(R.string.special_themes))
+            Hint(stringResource(R.string.special_themes_hint))
+            for (theme in SpecialThemes) {
+                key(theme.id) { ThemeRow(theme, selected = theme.id == active.id, onUpdate) { special = theme.id } }
+            }
 
             Heading(stringResource(R.string.borders))
             SliderRow(
@@ -160,6 +173,27 @@ fun ThemeSection(
         }
     }
 
+    SpecialThemes.firstOrNull { it.id == special }?.let { theme ->
+        ThemedDialog(
+            theme.name, stringResource(R.string.with_wallpaper),
+            onConfirm = {
+                special = null
+                onUpdate { it.applyTheme(theme.id) }
+                onWallpaper(theme)
+            },
+            onDismiss = { special = null },
+            second = stringResource(R.string.only_colors) to {
+                special = null
+                onUpdate { it.applyTheme(theme.id) }
+            },
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                SpecialPreview(theme, Modifier.weight(1f, fill = false))
+                Text(stringResource(R.string.with_wallpaper_hint), textAlign = TextAlign.Center)
+            }
+        }
+    }
+
     when (result) {
         null -> Unit
         ImportResult.Invalid -> ThemedDialog(
@@ -182,7 +216,12 @@ private fun halves(value: Float) = (value * 2).roundToInt() / 2f
 private enum class ThemeDialog { RENAME, DELETE }
 
 @Composable
-private fun ThemeRow(theme: MuryoTheme, selected: Boolean, onUpdate: SettingsUpdate) {
+private fun ThemeRow(
+    theme: MuryoTheme,
+    selected: Boolean,
+    onUpdate: SettingsUpdate,
+    onPick: () -> Unit = { onUpdate { it.applyTheme(theme.id) } },
+) {
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<ThemeDialog?>(null) }
     val own = theme.origin != ThemeOrigin.BUILT_IN
@@ -208,7 +247,8 @@ private fun ThemeRow(theme: MuryoTheme, selected: Boolean, onUpdate: SettingsUpd
                 )
             }
         },
-    ) { onUpdate { it.applyTheme(theme.id) } }
+        onClick = onPick,
+    )
 
     when (dialog) {
         null -> Unit

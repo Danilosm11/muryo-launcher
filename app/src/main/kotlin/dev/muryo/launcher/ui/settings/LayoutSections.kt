@@ -32,6 +32,7 @@ fun HomeSection(settings: MuryoSettings, onUpdate: SettingsUpdate) {
         ),
         home.search,
     ) { place -> change { it.copy(search = place) } }
+    SwitchRow(stringResource(R.string.lock_home), home.locked, stringResource(R.string.lock_home_hint)) { on -> change { it.copy(locked = on) } }
     SwitchRow(stringResource(R.string.dock), home.dockEnabled) { on -> change { it.copy(dockEnabled = on) } }
     if (home.dockEnabled) {
         ChoiceRow(stringResource(R.string.dock_count), DOCK_RANGE.map { it to "$it" }, home.dockCount) { count ->
@@ -80,6 +81,8 @@ fun DrawerSection(settings: MuryoSettings, onUpdate: SettingsUpdate, apps: List<
         }
         SwitchRow(stringResource(R.string.show_labels), drawer.showLabels) { on -> change { it.copy(showLabels = on) } }
     }
+    SwitchRow(stringResource(R.string.recents), drawer.recents, stringResource(R.string.recents_hint)) { on -> change { it.copy(recents = on) } }
+    SwitchRow(stringResource(R.string.letters), drawer.letters, stringResource(R.string.letters_hint)) { on -> change { it.copy(letters = on) } }
 
     val installed = remember(apps) { apps.mapTo(HashSet()) { it.key } }
     val hiddenKeys = installed.allCurrent(settings.hiddenApps, settings.hiddenAlone)

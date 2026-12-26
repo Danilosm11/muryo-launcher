@@ -5,22 +5,30 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -29,9 +37,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -42,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -55,6 +66,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -65,6 +77,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -73,16 +86,20 @@ import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import dev.muryo.launcher.R
 import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.search.SearchIndex
+import dev.muryo.launcher.search.calculate
 import dev.muryo.launcher.settings.AddPlace
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.DrawerLayout
@@ -109,6 +126,9 @@ sealed interface DrawerEvent {
     data class Info(val key: AppKey) : DrawerEvent
     data class Hide(val key: AppKey) : DrawerEvent
     data class Uninstall(val key: AppKey) : DrawerEvent
+    data class Copy(val text: String) : DrawerEvent
+    data class SearchWeb(val text: String) : DrawerEvent
+    data class SearchStore(val text: String) : DrawerEvent
 }
 
 private const val DRAWER_MILLIS = 250
@@ -256,6 +276,12 @@ fun DrawerScreen(
         val inside = folders.flatMapTo(HashSet()) { it.apps }
         folders.map { AppEntry(folderKey(it.id), it.name, spoken = it.name.ifEmpty { folderWord }) } + results.filter { it.key !in inside }
     }
+    // Só muda ao abrir a gaveta: a fila não pode andar embaixo do dedo.
+    val recents = remember(state.visits, state.open, lastOpened.isEmpty(), grouped, drawer.recents, drawer.columns, hidden, apps) {
+        if (!grouped || !drawer.recents) return@remember emptyList()
+        lastOpened.entries.asSequence().filter { it.key in apps && it.key !in hidden }.sortedByDescending { it.value }.take(drawer.columns).mapNotNull { apps[it.key] }.toList()
+    }
+    val sum = remember(state.query) { calculate(state.query) }
     val drag = LocalHomeDrag.current
     val choose: (AppKey) -> Unit = { key ->
         onEvent(if (mode is DrawerMode.Pick) DrawerEvent.Picked(mode.ref, key) else DrawerEvent.Launch(key))
@@ -306,15 +332,38 @@ fun DrawerScreen(
                     }
                 }
             }
-            if (drawer.search == SearchPlace.TOP) search()
+            // O resultado fica encostado na busca, perto do dedo.
+            val result = @Composable { if (sum != null && mode is DrawerMode.Browse) SumResult(sum) { onEvent(DrawerEvent.Copy(sum)) } }
+            if (drawer.search == SearchPlace.TOP) {
+                search()
+                result()
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (results.isEmpty() && (state.query.isNotBlank() || hidden.isNotEmpty())) {
-                    Text(
-                        stringResource(if (state.query.isBlank()) R.string.all_hidden else R.string.no_results),
-                        Modifier.align(Alignment.Center), color = Color(LocalColors.current.text), textAlign = TextAlign.Center,
-                    )
+                    Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (sum == null) {
+                            Text(
+                                stringResource(if (state.query.isBlank()) R.string.all_hidden else R.string.no_results),
+                                color = Color(LocalColors.current.text), textAlign = TextAlign.Center,
+                            )
+                        }
+                        val wanted = state.query.trim()
+                        if (wanted.isNotEmpty() && mode is DrawerMode.Browse) {
+                            Outside(R.string.search_web) { onEvent(DrawerEvent.SearchWeb(wanted)) }
+                            Outside(R.string.search_store) { onEvent(DrawerEvent.SearchStore(wanted)) }
+                        }
+                    }
                 } else {
-                    Results(shown, index.letters, state.query, state.visits, drawer, settings, room) { key, content ->
+                    val latest: (@Composable () -> Unit)? = if (recents.isEmpty()) {
+                        null
+                    } else {
+                        {
+                            Recents(recents, drawer) { key, content ->
+                                AppCell(key, browse = true, rowAvailable, grouped = false, choose, addTo, { filing = it }, onEvent, content)
+                            }
+                        }
+                    }
+                    Results(shown, index.letters, state.query, state.visits, drawer, settings, room, latest, strip = grouped && drawer.letters) { key, content ->
                         val folder = key.folderId
                         if (folder != null) {
                             DrawerFolderCell(
@@ -333,7 +382,10 @@ fun DrawerScreen(
                     }
                 }
             }
-            if (drawer.search != SearchPlace.TOP) search()
+            if (drawer.search != SearchPlace.TOP) {
+                result()
+                search()
+            }
         }
         folderShown?.let { open -> folders.firstOrNull { it.id == open.id } }?.let { folder ->
             FolderPanel(
@@ -415,28 +467,37 @@ private fun Results(
     drawer: DrawerSettings,
     settings: MuryoSettings,
     room: Int,
+    /** Vem antes de tudo e rola junto. */
+    header: (@Composable () -> Unit)?,
+    strip: Boolean,
     cell: @Composable (AppKey, @Composable () -> Unit) -> Unit,
 ) {
+    val firsts = remember(results, sections, strip, header != null) {
+        if (!strip) return@remember emptyList()
+        results.withIndex().mapNotNull { (i, app) -> sections[app.key]?.let { it to i + if (header != null) 1 else 0 } }.distinctBy { it.first }
+    }
+    val side = if (firsts.isEmpty()) 0f else STRIP
     var area by remember { mutableStateOf(Rect.Zero) }
     val whole = Modifier.fillMaxSize().onGloballyPositioned { area = it.boundsInRoot() }
     if (drawer.layout == DrawerLayout.GRID) {
         val grid = rememberLazyGridState()
-        OnQueryChange(query to visits) { grid.requestScrollToItem(0) }
+        OnQueryChange(Triple(query, visits, header != null)) { grid.requestScrollToItem(0) }
         ScrollWhileDragging(grid) { area }
+        val margin = (room - settings.spaced(drawer.columns * (drawer.iconSizeDp + TIGHT_GAP), room.toFloat())) / 2
         LazyVerticalGrid(
             GridCells.Fixed(drawer.columns), whole, grid,
             verticalArrangement = Arrangement.spacedBy(settings.spaced(4f, 14f).dp),
-            contentPadding = PaddingValues(
-                horizontal = ((room - settings.spaced(drawer.columns * (drawer.iconSizeDp + TIGHT_GAP), room.toFloat())) / 2).dp, vertical = 4.dp,
-            ),
+            contentPadding = PaddingValues(start = margin.dp, end = maxOf(margin, side).dp, top = 4.dp, bottom = 4.dp),
         ) {
+            if (header != null) item("recentes", span = { GridItemSpan(maxLineSpan) }, contentType = "recentes") { header() }
             items(results, key = { it.key.listKey() }, contentType = { "app" }) { app ->
                 cell(app.key) { GridItem(app, drawer) }
             }
         }
+        if (firsts.isNotEmpty()) LetterStrip(firsts) { grid.scrollToItem(it) }
     } else {
         val list = rememberLazyListState()
-        OnQueryChange(query to visits) { list.requestScrollToItem(0) }
+        OnQueryChange(Triple(query, visits, header != null)) { list.requestScrollToItem(0) }
         ScrollWhileDragging(list) { area }
         // As letras só fazem sentido na ordem alfabética, sem busca.
         val letters = remember(results, sections, query) {
@@ -450,7 +511,8 @@ private fun Results(
                 }
             }
         }
-        LazyColumn(whole, list, contentPadding = PaddingValues(vertical = 4.dp)) {
+        LazyColumn(whole, list, contentPadding = PaddingValues(end = side.dp, top = 4.dp, bottom = 4.dp)) {
+            if (header != null) item("recentes", contentType = "recentes") { header() }
             itemsIndexed(results, key = { _, app -> app.key.listKey() }, contentType = { _, _ -> "app" }) { i, app ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -462,7 +524,101 @@ private fun Results(
                 }
             }
         }
+        if (firsts.isNotEmpty()) LetterStrip(firsts) { list.scrollToItem(it) }
     }
+}
+
+/** Largura das letras do lado, em dp. */
+private const val STRIP = 24f
+
+/** Tocar ou deslizar pelas letras pula para os apps que começam com cada uma. */
+@Composable
+private fun LetterStrip(letters: List<Pair<Char, Int>>, scroll: suspend (Int) -> Unit) {
+    val colors = LocalColors.current
+    val haptic = LocalHapticFeedback.current
+    var held by remember { mutableIntStateOf(-1) }
+    val now by rememberUpdatedState(letters)
+    LaunchedEffect(held) { now.getOrNull(held)?.let { scroll(it.second) } }
+    // O TalkBack já anda pelos próprios apps.
+    BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics {}, Alignment.CenterEnd) {
+        val step = min(maxHeight / letters.size, 22.dp)
+        val size = with(LocalDensity.current) { min(step * 0.72f, 13.dp).toSp() }
+        Column(
+            Modifier.width(STRIP.dp).testTag("letras").pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    fun reach(y: Float) {
+                        val next = (y / this@pointerInput.size.height * now.size).toInt().coerceIn(0, now.lastIndex)
+                        if (next == held) return
+                        held = next
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    }
+                    down.consume()
+                    reach(down.position.y)
+                    try {
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            reach(change.position.y)
+                            change.consume()
+                        }
+                    } finally {
+                        held = -1
+                    }
+                }
+            },
+        ) {
+            letters.forEachIndexed { i, (letter, _) ->
+                Box(Modifier.fillMaxWidth().height(step), Alignment.Center) {
+                    Text(
+                        "$letter", color = Color(if (i == held) colors.accent else colors.text).copy(alpha = if (i == held) 1f else 0.75f),
+                        fontSize = size, lineHeight = size, maxLines = 1, softWrap = false, fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+        // O dedo cobre a letra: ela aparece também no meio da tela.
+        letters.getOrNull(held)?.let { (letter, _) ->
+            Box(Modifier.align(Alignment.Center).size(88.dp).themedPanel(), Alignment.Center) {
+                Text("$letter", color = Color(colors.text), style = MaterialTheme.typography.displaySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Recents(apps: List<AppEntry>, drawer: DrawerSettings, cell: @Composable (AppKey, @Composable () -> Unit) -> Unit) {
+    val colors = LocalColors.current
+    Column(Modifier.testTag("recentes")) {
+        Text(
+            stringResource(R.string.recents), Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() },
+            color = Color(colors.accent), style = MaterialTheme.typography.labelLarge,
+        )
+        Row {
+            for (app in apps) Box(Modifier.weight(1f)) { cell(app.key) { GridItem(app, drawer) } }
+            repeat(drawer.columns - apps.size) { Spacer(Modifier.weight(1f)) }
+        }
+        HorizontalDivider(Modifier.padding(top = 12.dp), color = Color(colors.text).copy(alpha = 0.2f))
+    }
+}
+
+/** O resultado de uma conta; tocar copia. */
+@Composable
+private fun SumResult(result: String, onCopy: () -> Unit) {
+    val colors = LocalColors.current
+    Row(
+        Modifier.fillMaxWidth().themedPanel().clickable(onClickLabel = stringResource(R.string.copy), onClick = onCopy).testTag("conta")
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Text("= $result", Modifier.weight(1f), color = Color(colors.text), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.copy), color = Color(colors.accent), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun Outside(label: Int, onClick: () -> Unit) {
+    TextButton(onClick) { Text(stringResource(label), color = Color(LocalColors.current.accent), textAlign = TextAlign.Center) }
 }
 
 @Composable

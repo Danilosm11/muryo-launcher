@@ -66,10 +66,11 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, installed: Set<Ap
     var styling by remember(LocalHomePresses.current) { mutableStateOf(false) }
     val name = own?.let { stringResource(it.kind.title) } ?: remember(view) { widgets?.name(widget.id) } ?: stringResource(R.string.widget)
     val context = LocalContext.current
+    val locked = LocalHomeLocked.current
     val held by rememberUpdatedState { by: PointerId ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         menu = true
-        drag?.arm(DragItem(null, from = null, widget = widget), by) { menu = false }
+        if (!locked) drag?.arm(DragItem(null, from = null, widget = widget), by) { menu = false }
         Unit
     }
     Box(
@@ -111,7 +112,7 @@ internal fun WidgetBox(home: HomeSettings, widget: HomeWidget, installed: Set<Ap
         ItemMenu(
             open = menu,
             onDismiss = { menu = false },
-            items = buildList {
+            items = if (locked) listOf(unlockItem(onEvent)) else buildList {
                 add(MenuItem(stringResource(R.string.slot_remove)) { onEvent(HomeEvent.RemoveWidget(widget.id)) })
                 if (own != null) add(MenuItem(stringResource(R.string.widget_look_change)) { styling = true })
                 @Composable

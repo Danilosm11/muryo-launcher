@@ -49,6 +49,8 @@ data class HomeSettings(
     val gridApps: List<AppKey?> = List(GRID_SLOTS) { null },
     val folders: List<Folder> = emptyList(),
     val widgets: List<HomeWidget> = emptyList(),
+    /** Nada na tela inicial sai do lugar nem é removido. */
+    val locked: Boolean = false,
 )
 
 /** Se há relógio, widget ou nomes de apps direto sobre o wallpaper. */
@@ -68,6 +70,10 @@ data class DrawerSettings(
     val showLabels: Boolean = true,
     /** Aparecem antes dos apps, na ordem em que foram criadas. */
     val folders: List<Folder> = emptyList(),
+    /** Uma fila com os últimos apps abertos, no alto. */
+    val recents: Boolean = false,
+    /** As letras do lado, para pular na lista. */
+    val letters: Boolean = false,
 )
 
 /** Cores em ARGB. */
@@ -169,8 +175,80 @@ val FrutigerAeroTheme = MuryoTheme(
     finish = Finish(glass = 0.35f, gloss = 1f),
 )
 
+/** O vidro azul-escuro das janelas de 2007 a 2009. */
+val AeroTheme = MuryoTheme(
+    id = "aero",
+    name = "Aero",
+    colors = ThemeColors(
+        background = 0xFF071A2B.toInt(),
+        surface = 0xFF0A2238.toInt(),
+        surface2 = 0xFF123A5A.toInt(),
+        text = 0xFFF6FCFF.toInt(),
+        accent = 0xFF6FC4F2.toInt(),
+        border = 0xFF4F9CC8.toInt(),
+        alert = 0xFFFFA8A0.toInt(),
+    ),
+    borders = Borders(cornerDp = 10f, widthDp = 1f),
+    origin = ThemeOrigin.BUILT_IN,
+    finish = Finish(glass = 0.35f, gloss = 0.5f),
+)
+
+/** Curvas, círculos e cores vivas e chapadas, como nos tocadores de música de 2008 a 2012. */
+val FrutigerMetroTheme = MuryoTheme(
+    id = "frutiger-metro",
+    name = "Frutiger Metro",
+    colors = ThemeColors(
+        background = 0xFFF3FAE4.toInt(),
+        surface = 0xFFFFFFFF.toInt(),
+        surface2 = 0xFFCDEB7A.toInt(),
+        text = 0xFF1D2B10.toInt(),
+        accent = 0xFFB0005F.toInt(),
+        border = 0xFF7DB928.toInt(),
+        alert = 0xFFB3261E.toInt(),
+    ),
+    borders = Borders(cornerDp = 6f, widthDp = 2f),
+    origin = ThemeOrigin.BUILT_IN,
+)
+
+/** Os computadores dos anos 90: cinza, cantos retos e azul-marinho. */
+val RetroTheme = MuryoTheme(
+    id = "retro",
+    name = "Retrô",
+    colors = ThemeColors(
+        background = 0xFFD6D3CC.toInt(),
+        surface = 0xFFC6C6C6.toInt(),
+        surface2 = 0xFFE4E4E4.toInt(),
+        text = 0xFF111111.toInt(),
+        accent = 0xFF000080.toInt(),
+        border = 0xFF6E6E6E.toInt(),
+        alert = 0xFF9C0000.toInt(),
+    ),
+    borders = Borders(cornerDp = 0f, widthDp = 2f),
+    origin = ThemeOrigin.BUILT_IN,
+)
+
+/** As cores oficiais da paleta Catppuccin Mocha, com o roxo de destaque. */
+val CatppuccinMochaTheme = MuryoTheme(
+    id = "catppuccin-mocha",
+    name = "Catppuccin Mocha",
+    colors = ThemeColors(
+        background = 0xFF1E1E2E.toInt(),
+        surface = 0xFF313244.toInt(),
+        surface2 = 0xFF45475A.toInt(),
+        text = 0xFFCDD6F4.toInt(),
+        accent = 0xFFCBA6F7.toInt(),
+        border = 0xFFB4BEFE.toInt(),
+        alert = 0xFFF38BA8.toInt(),
+    ),
+    borders = Borders(cornerDp = 16f, widthDp = 1.5f),
+    origin = ThemeOrigin.BUILT_IN,
+)
+
+/** Os que têm um wallpaper só deles. */
+val SpecialThemes = listOf(FrutigerAeroTheme, AeroTheme, FrutigerMetroTheme, RetroTheme, CatppuccinMochaTheme)
+
 /** Os que já vêm no app. */
-val BuiltInThemes = listOf(BuiltInTheme, DarkTheme, LightTheme, FrutigerAeroTheme)
+val BuiltInThemes = listOf(BuiltInTheme, DarkTheme, LightTheme) + SpecialThemes
 
 /** O que se sabe do wallpaper aplicado pelo Muryo; [id] é o número que o sistema deu a ele. */
 @Serializable

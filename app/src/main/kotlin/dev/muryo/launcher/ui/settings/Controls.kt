@@ -230,6 +230,8 @@ fun ThemedDialog(
     confirmEnabled: Boolean = true,
     alert: Boolean = false,
     cancel: Boolean = true,
+    /** Uma segunda resposta, no lugar de "Cancelar". */
+    second: Pair<String, () -> Unit>? = null,
     content: @Composable () -> Unit,
 ) {
     val colors = LocalColors.current
@@ -248,7 +250,7 @@ fun ThemedDialog(
             }
         },
         dismissButton = if (cancel) {
-            { TextButton(onDismiss) { scaled { Text(stringResource(R.string.cancel)) } } }
+            { TextButton(second?.second ?: onDismiss) { scaled { Text(second?.first ?: stringResource(R.string.cancel)) } } }
         } else {
             null
         },

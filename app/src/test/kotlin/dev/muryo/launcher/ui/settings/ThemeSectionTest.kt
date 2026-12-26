@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import dev.muryo.launcher.settings.BuiltInTheme
 import dev.muryo.launcher.settings.MuryoSettings
+import dev.muryo.launcher.settings.SpecialThemes
 import dev.muryo.launcher.settings.ThemeOrigin
 import dev.muryo.launcher.settings.activeTheme
 import dev.muryo.launcher.theme.ImportResult
@@ -40,9 +41,11 @@ class ThemeSectionTest {
     private var settings by mutableStateOf(MuryoSettings())
     private var result by mutableStateOf<ImportResult?>(null)
 
+    private val wallpapers = mutableListOf<String>()
+
     private fun show() = rule.setContent {
         MuryoTheme(settings, null, null) {
-            ThemeSection(settings, { settings = it(settings) }, result, onImport = {}, onImportSeen = { result = null })
+            ThemeSection(settings, { settings = it(settings) }, result, onImport = {}, onImportSeen = { result = null }, onWallpaper = { wallpapers += it.name })
         }
     }
 
@@ -72,6 +75,26 @@ class ThemeSectionTest {
         tap("Aplicar")
         assertEquals(listOf(imported), settings.themes)
         assertEquals(imported, settings.activeTheme)
+    }
+
+    @Test
+    fun temaEspecialPerguntaPeloWallpaper() {
+        show()
+        for (theme in SpecialThemes) {
+            settings = MuryoSettings()
+            rule.waitForIdle()
+            scrollTap(theme.name)
+            assertEquals("ainda não mudou", MuryoSettings(), settings)
+            tap("Só as cores")
+            assertEquals(theme, settings.activeTheme)
+            assertEquals(emptyList<String>(), wallpapers)
+            // Já em uso, ainda dá para pôr o wallpaper depois.
+            scrollTap(theme.name)
+            tap("Com o wallpaper")
+            assertEquals(theme, settings.activeTheme)
+            assertEquals(listOf(theme.name), wallpapers)
+            wallpapers.clear()
+        }
     }
 
     @Test

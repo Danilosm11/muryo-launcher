@@ -32,7 +32,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.apps.BadgeService
 import dev.muryo.launcher.apps.LockService
+import dev.muryo.launcher.apps.copyText
 import dev.muryo.launcher.apps.openNotifications
+import dev.muryo.launcher.apps.searchStore
+import dev.muryo.launcher.apps.searchWeb
 import dev.muryo.launcher.fonts.loadFonts
 import dev.muryo.launcher.safety.HEALTHY_AFTER_MS
 import dev.muryo.launcher.settings.AddPlace
@@ -303,6 +306,10 @@ class MainActivity : ComponentActivity() {
         val listed = app.installed()
         when (event) {
             HomeEvent.OpenDrawer -> drawer.show()
+            is HomeEvent.Lock -> {
+                updateHome { it.copy(locked = event.on) }
+                toast(if (event.on) R.string.home_locked else R.string.home_unlocked)
+            }
             HomeEvent.OpenSearch -> drawer.show(focusSearch = true)
             HomeEvent.OpenSettings -> startActivity(Intent(this, SettingsActivity::class.java))
             HomeEvent.ChangeWallpaper -> startActivity(Intent(this, WallpaperActivity::class.java))
@@ -397,6 +404,9 @@ class MainActivity : ComponentActivity() {
                 toast(R.string.app_hidden)
             }
             is DrawerEvent.Info -> app.apps.showInfo(event.key)
+            is DrawerEvent.Copy -> copyText(this, event.text)
+            is DrawerEvent.SearchWeb -> if (!searchWeb(this, event.text)) toast(R.string.search_failed)
+            is DrawerEvent.SearchStore -> if (!searchStore(this, event.text)) toast(R.string.search_failed)
             is DrawerEvent.Uninstall -> app.apps.uninstall(event.key)
         }
     }

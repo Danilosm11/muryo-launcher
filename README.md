@@ -17,7 +17,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.8-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.9-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
@@ -57,7 +57,13 @@ Um tema é um arquivo `.ron` do COSMIC. O Muryo lê também um campo só dele, q
 - Segure um espaço vazio e toque em "Adicionar widget"; segure o widget para mover, mudar o tamanho ou remover.
 - No alto de "Adicionar widget" ficam os do Muryo: relógio, relógio de ponteiros, cronômetro, bateria e data, cada um em
   seis estilos (do tema, Material, Aero, Neon, Retrô e só letras). Segure um deles para mudar o estilo depois.
-- O tema Frutiger Aero já vem pronto. Em Configurações, Tema e bordas, "Vidro" e "Brilho" fazem o mesmo com qualquer tema.
+- Cinco temas especiais já vêm prontos, cada um com um wallpaper próprio: Frutiger Aero, Aero, Frutiger Metro, Retrô e
+  Catppuccin Mocha. Toque em um para ver e escolher se quer o wallpaper junto ou só as cores.
+- Segure um espaço vazio e toque em "Bloquear a tela inicial" para nada sair do lugar sem querer.
+- Escreva uma conta na busca, como 200+10%, e toque no resultado para copiar. Sem nenhum app com o nome, dá para procurar
+  na internet ou na Play Store.
+- Em Configurações, Gaveta, ligue os usados por último e as letras do lado.
+- Em Configurações, Tema e bordas, "Vidro" e "Brilho" fazem o mesmo com qualquer tema.
 - Em Configurações, Ícones, escolha o tamanho, o espaço entre os ícones, o formato deles e a luz ou sombra atrás das letras.
 - Na gaveta também: solte um app em cima de outro para criar uma pasta. Ela fica no alto; a busca acha todos os apps.
 - Mais rápido: toque no + ao lado da busca, ou em "Adicionar apps" com a pasta aberta, e marque todos os apps de uma vez.

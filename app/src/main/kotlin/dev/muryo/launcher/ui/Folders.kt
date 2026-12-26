@@ -118,6 +118,7 @@ internal fun FolderPanel(
     origin: Rect? = null,
     onClosed: () -> Unit = {},
     inDrawer: Boolean = false,
+    onUnlock: () -> Unit = {},
 ) {
     BackHandler(enabled = open, onBack = onClose)
     val millis = (FOLDER_MILLIS * LocalMotion.current.factor).toInt()
@@ -183,7 +184,7 @@ internal fun FolderPanel(
             ) {
                 items(inside) { (key, app) ->
                     CompositionLocalProvider(LocalIconOnLight provides isLight(colors.surface)) {
-                        FolderApp(folder.id, key, app, iconSize, inDrawer, onLaunch) { onTakeOut(key) }
+                        FolderApp(folder.id, key, app, iconSize, inDrawer, onLaunch, onUnlock) { onTakeOut(key) }
                     }
                 }
             }
@@ -195,8 +196,9 @@ internal fun FolderPanel(
 }
 
 @Composable
-private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int, inDrawer: Boolean, onLaunch: (AppKey) -> Unit, onTakeOut: () -> Unit) {
+private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int, inDrawer: Boolean, onLaunch: (AppKey) -> Unit, onUnlock: () -> Unit, onTakeOut: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    val locked = LocalHomeLocked.current && !inDrawer
     val drag = LocalHomeDrag.current
     val held = remember { Held() }
     Column(
@@ -204,7 +206,7 @@ private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int,
             onClick = { onLaunch(app.key) },
             onLongClick = {
                 menu = true
-                drag?.arm(DragItem(key, from = null, folder = folder, drawer = inDrawer), held.pointer) { menu = false }
+                if (!locked) drag?.arm(DragItem(key, from = null, folder = folder, drawer = inDrawer), held.pointer) { menu = false }
             },
         ),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -220,7 +222,7 @@ private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int,
             open = menu,
             onDismiss = { menu = false },
             app = app.key,
-            items = listOf(MenuItem(stringResource(R.string.take_out), action = onTakeOut)),
+            items = listOf(if (locked) MenuItem(stringResource(R.string.unlock_home), action = onUnlock) else MenuItem(stringResource(R.string.take_out), action = onTakeOut)),
         )
     }
 }

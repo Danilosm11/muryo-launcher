@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -97,7 +98,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+/** Se a tela inicial está bloqueada: nada nela sai do lugar. */
+internal val LocalHomeLocked = staticCompositionLocalOf { false }
+
 sealed interface HomeEvent {
+    data class Lock(val on: Boolean) : HomeEvent
     data object OpenDrawer : HomeEvent
     data object OpenSearch : HomeEvent
     data object OpenSettings : HomeEvent
@@ -154,7 +159,7 @@ fun HomeScreen(
     gridAvailable: Boolean = true,
     onDrag: (Float) -> Unit = {},
     onDragCancel: () -> Unit = {},
-) = CompositionLocalProvider(LocalFolders provides installedFolders(settings.home.folders, apps)) {
+) = CompositionLocalProvider(LocalFolders provides installedFolders(settings.home.folders, apps), LocalHomeLocked provides settings.home.locked) {
     val home = settings.home
     val homePresses = LocalHomePresses.current
     var menuAt by remember(homePresses) { mutableStateOf<Offset?>(null) }
@@ -257,7 +262,9 @@ fun HomeScreen(
                     items = buildList {
                         add(MenuItem(stringResource(R.string.settings)) { onEvent(HomeEvent.OpenSettings) })
                         add(MenuItem(stringResource(R.string.change_wallpaper)) { onEvent(HomeEvent.ChangeWallpaper) })
-                        if (gridAvailable) add(MenuItem(stringResource(R.string.add_widget)) { onEvent(HomeEvent.AddWidget) })
+                        if (gridAvailable && !home.locked) add(MenuItem(stringResource(R.string.add_widget)) { onEvent(HomeEvent.AddWidget) })
+                        // No modo seguro as opções da pessoa não estão na tela.
+                        if (gridAvailable) add(if (home.locked) unlockItem(onEvent) else MenuItem(stringResource(R.string.lock_home)) { onEvent(HomeEvent.Lock(true)) })
                     },
                 )
             }
@@ -272,13 +279,14 @@ fun HomeScreen(
                 onEvent(HomeEvent.Launch(it))
             },
             onTakeOut = { onEvent(HomeEvent.TakeOut(folder.id, it, keep = true)) },
-            onAdd = {
+            onUnlock = { onEvent(HomeEvent.Lock(false)) },
+            onAdd = if (settings.home.locked) null else ({
                 val ref = Slots.entries.firstNotNullOfOrNull { slots ->
                     settings.home.visible(slots).indexOf(folderKey(folder.id)).takeIf { it >= 0 }?.let { SlotRef(slots, it) }
                 }
                 folderShown = null
                 if (ref != null) onEvent(HomeEvent.AddInto(ref))
-            },
+            }),
             onRename = { naming = folder.id },
             open = folderOpen,
             origin = folderShown?.from,
@@ -292,6 +300,10 @@ fun HomeScreen(
         }
     }
 }
+
+@Composable
+internal fun unlockItem(onEvent: (HomeEvent) -> Unit): MenuItem =
+    MenuItem(stringResource(R.string.unlock_home)) { onEvent(HomeEvent.Lock(false)) }
 
 @Composable
 private fun SearchBar(onClick: () -> Unit) {
@@ -485,6 +497,7 @@ private fun Slot(
     val icon = remember { arrayOfNulls<Rect>(1) }
     val held = remember { Held() }
     val drag = LocalHomeDrag.current
+    val locked = LocalHomeLocked.current
     Column(
         modifier
             .then(if (target) Modifier.dropTarget(ref, app?.key) else Modifier)
@@ -505,7 +518,7 @@ private fun Slot(
                 onLongClick = {
                     if (app != null) {
                         menu = true
-                        drag?.arm(DragItem(app.key, ref), held.pointer) { menu = false }
+                        if (!locked) drag?.arm(DragItem(app.key, ref), held.pointer) { menu = false }
                     } else {
                         onEvent(HomeEvent.PickFor(ref))
                     }
@@ -538,7 +551,7 @@ private fun Slot(
             open = menu,
             onDismiss = { menu = false },
             app = app?.key?.takeIf { folder == null },
-            items = buildList {
+            items = if (locked) listOf(unlockItem(onEvent)) else buildList {
                 if (folder != null) {
                     add(MenuItem(stringResource(R.string.add_app)) { onEvent(HomeEvent.AddInto(ref)) })
                     add(MenuItem(stringResource(R.string.rename)) { onEvent(HomeEvent.AskFolderName(folder)) })
