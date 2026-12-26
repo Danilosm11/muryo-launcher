@@ -29,7 +29,7 @@ class ManifestTest {
             .filter { it.startsWith("android.permission.") }
             .toSet()
         assertEquals(
-            setOf("android.permission.SET_WALLPAPER", "android.permission.REQUEST_DELETE_PACKAGES"),
+            setOf("android.permission.SET_WALLPAPER", "android.permission.REQUEST_DELETE_PACKAGES", "android.permission.EXPAND_STATUS_BAR"),
             permissions,
         )
     }
@@ -40,5 +40,18 @@ class ManifestTest {
             .filter { it.name.startsWith("dev.muryo.") }
         assertEquals(4, activities.size)
         for (a in activities) assertEquals(a.name, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, a.screenOrientation)
+    }
+
+    @Test
+    fun oServicoDeApagarATelaNaoLeNada() {
+        val info = ctx.packageManager.getServiceInfo(
+            android.content.ComponentName(ctx, "dev.muryo.launcher.apps.LockService"), PackageManager.GET_META_DATA,
+        )
+        assertEquals("android.permission.BIND_ACCESSIBILITY_SERVICE", info.permission)
+        val xml = ctx.resources.getXml(info.metaData.getInt("android.accessibilityservice"))
+        while (xml.next() != org.xmlpull.v1.XmlPullParser.START_TAG) Unit
+        val android = "http://schemas.android.com/apk/res/android"
+        assertEquals("false", xml.getAttributeValue(android, "canRetrieveWindowContent"))
+        assertEquals(null, xml.getAttributeValue(android, "accessibilityEventTypes"))
     }
 }

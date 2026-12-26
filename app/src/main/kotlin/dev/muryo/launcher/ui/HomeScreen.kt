@@ -1,5 +1,8 @@
 package dev.muryo.launcher.ui
 
+import dev.muryo.launcher.settings.GestureAction
+import dev.muryo.launcher.settings.Gesture
+import androidx.compose.ui.graphics.luminance
 import dev.muryo.launcher.settings.WidgetLook
 import dev.muryo.launcher.settings.spaced
 import androidx.compose.foundation.layout.width
@@ -113,6 +116,8 @@ sealed interface HomeEvent {
         val join: Boolean = false,
     ) : HomeEvent
 
+    data object OpenNotifications : HomeEvent
+    data object LockScreen : HomeEvent
     data object AddWidget : HomeEvent
     data class MoveWidget(val id: Int, val to: Int) : HomeEvent
     data class ResizeWidget(val id: Int, val columns: Int, val rows: Int) : HomeEvent
@@ -171,6 +176,18 @@ fun HomeScreen(
             else -> onEvent(event)
         }
     }
+    val run: (Gesture) -> Unit = { gesture ->
+        when (gesture.action) {
+            GestureAction.NONE -> Unit
+            GestureAction.NOTIFICATIONS -> onEvent(HomeEvent.OpenNotifications)
+            GestureAction.LOCK -> onEvent(HomeEvent.LockScreen)
+            GestureAction.SEARCH -> onEvent(HomeEvent.OpenSearch)
+            GestureAction.DRAWER -> onEvent(HomeEvent.OpenDrawer)
+            GestureAction.SETTINGS -> onEvent(HomeEvent.OpenSettings)
+            GestureAction.APP -> gesture.app?.let { apps.keys.current(it) }?.let { onEvent(HomeEvent.Launch(it)) }
+        }
+    }
+    val doubleTap by rememberUpdatedState { run(settings.gestures.doubleTap) }
     val dragging = LocalHomeDrag.current?.item != null
     LaunchedEffect(dragging) { if (dragging) folderOpen = false }
 
@@ -178,7 +195,7 @@ fun HomeScreen(
         Modifier
             .fillMaxSize()
             // Recomeça junto com o estado do menu; senão, gravaria no estado antigo.
-            .pointerInput(homePresses) { detectTapGestures(onLongPress = { menuAt = it }) }
+            .pointerInput(homePresses) { detectTapGestures(onDoubleTap = { doubleTap() }, onLongPress = { menuAt = it }) }
             .semantics {
                 contentDescription = screenName
                 onLongClick { menuAt = Offset.Zero; true }
@@ -198,7 +215,14 @@ fun HomeScreen(
                 onDragStopped = { velocity ->
                     val opens = velocity < -SWIPE_VELOCITY || (dragged < -swipePx && velocity < SWIPE_VELOCITY)
                     // O botão de início no meio do arraste desiste dele.
-                    if (opens && pressesAtStart == homePresses) onEvent(HomeEvent.OpenDrawer) else onDragCancel()
+                    val down = velocity > SWIPE_VELOCITY || (dragged > swipePx && velocity > -SWIPE_VELOCITY)
+                    if (opens && pressesAtStart == homePresses) {
+                        onEvent(HomeEvent.OpenDrawer)
+                    } else {
+                        onDragCancel()
+                        // Puxar para cima e voltar atrás é só desistir da gaveta.
+                        if (down && dragged > swipePx / 2 && pressesAtStart == homePresses) run(settings.gestures.swipeDown)
+                    }
                 },
             ),
     ) {
@@ -209,13 +233,18 @@ fun HomeScreen(
         ) {
             if (home.search == SearchPlace.TOP) SearchBar { onEvent(HomeEvent.OpenSearch) }
             if (home.clockEnabled) Clock()
-            if (gridAvailable) SlotPages(settings, apps, send, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
-            if (home.rowEnabled) SlotRow(Slots.ROW, settings, apps, send, Modifier.testTag("fileira"))
+            // Letras escuras são sinal de wallpaper claro.
+            CompositionLocalProvider(LocalIconOnLight provides (LocalWallpaperInk.current.color.luminance() < 0.4f)) {
+                if (gridAvailable) SlotPages(settings, apps, send, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                if (home.rowEnabled) SlotRow(Slots.ROW, settings, apps, send, Modifier.testTag("fileira"))
+            }
             if (home.dockEnabled) {
-                SlotRow(
-                    Slots.DOCK, settings, apps, send,
-                    Modifier.themedPanel().testTag("dock").padding(vertical = 10.dp, horizontal = 6.dp),
-                )
+                CompositionLocalProvider(LocalIconOnLight provides isLight(LocalColors.current.surface)) {
+                    SlotRow(
+                        Slots.DOCK, settings, apps, send,
+                        Modifier.themedPanel().testTag("dock").padding(vertical = 10.dp, horizontal = 6.dp),
+                    )
+                }
             }
             if (home.search == SearchPlace.BOTTOM) SearchBar { onEvent(HomeEvent.OpenSearch) }
         }

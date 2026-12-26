@@ -198,6 +198,7 @@ data class MuryoSettings(
     val textShadow: TextShadow = TextShadow.AUTO,
     /** De quase nada (0) a bem forte (1). */
     val shadowStrength: Float = 0.5f,
+    val gestures: Gestures = Gestures(),
     /** De ícones quase encostados (0) a espalhados pela tela toda (1). */
     val iconSpacing: Float = 1f,
 )

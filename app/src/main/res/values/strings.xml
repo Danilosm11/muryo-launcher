@@ -230,4 +230,24 @@
     <string name="finish_hint">O vidro deixa ver o wallpaper através dos painéis. O brilho põe reflexo e luz neles.</string>
     <string name="glass">Vidro</string>
     <string name="gloss">Brilho</string>
+    <string name="section_gestures">Gestos</string>
+    <string name="gestures_hint">Valem num espaço vazio da tela inicial. Deslizar para cima sempre abre a gaveta.</string>
+    <string name="double_tap">Dois toques</string>
+    <string name="swipe_down">Deslizar para baixo</string>
+    <string name="gesture_none">Nada</string>
+    <string name="gesture_notifications">Notificações</string>
+    <string name="gesture_lock">Apagar a tela</string>
+    <string name="gesture_search">Busca</string>
+    <string name="gesture_drawer">Gaveta</string>
+    <string name="gesture_settings">Configurações</string>
+    <string name="gesture_app">Abrir um app</string>
+    <string name="gesture_which_app">App para abrir</string>
+    <string name="gesture_no_app">Nenhum escolhido</string>
+    <string name="allow_lock">Permitir apagar a tela</string>
+    <string name="allow_lock_hint">Falta a sua permissão: toque aqui e ligue \"Muryo: apagar a tela\" na lista de acessibilidade do Android. Ela só serve para isso, e o Muryo não lê o que está na tela.</string>
+    <string name="lock_service">Muryo: apagar a tela</string>
+    <string name="lock_service_summary">Para o gesto de apagar a tela</string>
+    <string name="lock_service_text">Deixa o Muryo apagar e bloquear a tela quando você faz o gesto escolhido em Configurações, Gestos. Ele não lê o que está na tela nem o que você digita.</string>
+    <string name="lock_failed">Permita apagar a tela em Configurações, Gestos</string>
+    <string name="notifications_failed">Este celular não deixou abrir as notificações</string>
 </resources>

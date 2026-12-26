@@ -60,7 +60,7 @@ class LayoutSettingsTest {
     fun raizAbreCadaSecao() {
         val opened = mutableListOf<Section>()
         show { SettingsRoot(settings, update, onSection = { opened += it }) }
-        listOf("Tela inicial", "Gaveta", "Tema e bordas", "Ícones", "Fonte", "Wallpaper", "Animações").forEach(::tap)
+        listOf("Tela inicial", "Gaveta", "Tema e bordas", "Ícones", "Fonte", "Wallpaper", "Animações", "Gestos").forEach(::tap)
         assertEquals(Section.entries.toList(), opened)
     }
 
@@ -151,5 +151,26 @@ class LayoutSettingsTest {
         assertEquals(60, settings.drawer.iconSizeDp)
         slide("Espaço entre os ícones", 0.25f)
         assertEquals(0.25f, settings.iconSpacing, 0.01f)
+    }
+
+    @Test
+    fun gestosGravamEPedemAPermissaoSoSeFalta() {
+        var asked = 0
+        var allowed by mutableStateOf(false)
+        val app = dev.muryo.launcher.search.AppEntry(dev.muryo.launcher.settings.AppKey("a", "M", 0), "Zebra")
+        show { GestureSection(settings, update, listOf(app), allowed) { asked++ } }
+        rule.onNodeWithText("Permitir apagar a tela").assertDoesNotExist()
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Apagar a tela"))[0].performClick()
+        rule.waitForIdle()
+        assertEquals(dev.muryo.launcher.settings.GestureAction.LOCK, settings.gestures.doubleTap.action)
+        tap("Permitir apagar a tela")
+        assertEquals(1, asked)
+        allowed = true
+        rule.waitForIdle()
+        rule.onNodeWithText("Permitir apagar a tela").assertDoesNotExist()
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Abrir um app"))[0].performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Zebra").performClick()
+        assertEquals(dev.muryo.launcher.settings.Gesture(dev.muryo.launcher.settings.GestureAction.APP, app.key), settings.gestures.doubleTap)
     }
 }

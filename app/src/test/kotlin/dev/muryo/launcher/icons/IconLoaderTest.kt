@@ -236,4 +236,25 @@ class IconLoaderTest {
         // Enche o espaço do ícone de lado a lado.
         assertTrue((0 until 96).any { Color.alpha(icon.getPixel(1, it)) > 0 } && (0 until 96).any { Color.alpha(icon.getPixel(94, it)) > 0 })
     }
+
+    private fun lines(color: Int) = LayerDrawable(arrayOf(ColorDrawable(Color.TRANSPARENT), ColorDrawable(color))).apply { setLayerInset(1, 44, 8, 44, 8) }
+
+    private fun lineColor(color: Int, onLight: Boolean?, shape: IconShape = IconShape.AUTO) = runBlocking {
+        loader(FakePacks(mapOf("p/icone" to lines(color)))).load(app, style.copy(pack = "p", onLight = onLight, shape = shape)).at(48, 48)
+    }
+
+    @Test
+    fun linhasDoPackNaoSomemNoFundo() {
+        val dark = 0xFF16181D.toInt()
+        assertEquals(dark, lineColor(Color.WHITE, onLight = true))
+        assertEquals(Color.WHITE, lineColor(Color.WHITE, onLight = false))
+        assertEquals(Color.WHITE, lineColor(Color.BLACK, onLight = false))
+        assertEquals(Color.BLACK, lineColor(Color.BLACK, onLight = true))
+        assertEquals(dark, lineColor(Color.WHITE, onLight = true, IconShape.CIRCLE))
+        assertEquals(Color.WHITE, lineColor(Color.WHITE, onLight = null))
+        // Colorido ou cheio, continua como o pack fez.
+        assertEquals(Color.YELLOW, lineColor(Color.YELLOW, onLight = true))
+        val full = runBlocking { loader(FakePacks(mapOf("p/icone" to ColorDrawable(Color.WHITE)))).load(app, style.copy(pack = "p", onLight = true)) }
+        assertEquals(Color.WHITE, full.at(48, 48))
+    }
 }

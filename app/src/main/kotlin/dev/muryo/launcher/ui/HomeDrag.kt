@@ -164,7 +164,11 @@ class HomeDrag {
         pointer = change.id.takeIf { change.pressed }
         finger = change.position
         armed?.let {
-            if (change.pressed && (finger - it.at).getDistance() > slop) {
+            val inFolder = it.item.folder != null
+            // Senão, a lista da pasta rolaria antes de o arraste começar.
+            if (inFolder) event.changes.forEach { finger -> finger.consume() }
+            // Sair da pasta a fecha: um tremor do dedo ao segurar não basta.
+            if (change.pressed && (finger - it.at).getDistance() > if (inFolder) slop * FOLDER_SLOP else slop) {
                 armed = null
                 item = it.item
                 it.onStart()
@@ -231,6 +235,7 @@ fun Modifier.dropTarget(ref: SlotRef, occupant: AppKey? = null): Modifier {
     }
 }
 
+private const val FOLDER_SLOP = 3
 private const val LIFTED = 1.2f
 private const val JOIN_MILLIS = 160
 

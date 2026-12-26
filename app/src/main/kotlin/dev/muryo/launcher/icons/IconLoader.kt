@@ -48,6 +48,8 @@ data class IconStyle(
     val cornerDp: Float,
     val sizePx: Int,
     val shape: IconShape = IconShape.AUTO,
+    /** Se há uma cor clara atrás do ícone; `null` deixa os desenhos do pack como são. */
+    val onLight: Boolean? = null,
 )
 
 private const val MB = 1024 * 1024
@@ -67,6 +69,10 @@ private const val ADAPTIVE_SCALE = 1.5f
 
 /** Luz mínima ao pintar em tons, para partes pretas não sumirem no fundo. */
 private const val TONE_FLOOR = 0.35f
+
+/** Um desenho só de linhas cobre pouco do quadro. */
+private const val LINE_COVER = 0.4f
+private const val DARK_LINE = 0xFF16181D.toInt()
 
 class IconLoader(
     private val packs: PackSource,
@@ -173,7 +179,10 @@ class IconLoader(
         val bare = style.shape == IconShape.NONE
         val inner = if (bare) 1f else INNER_SCALE
         when (recipe) {
-            IconRecipe.PACK -> fromPack!!.drawCentered(canvas, size, 1f)
+            IconRecipe.PACK -> {
+                val art = layer(size) { fromPack!!.drawCentered(it, size, 1f) }
+                canvas.drawBitmap(art, 0f, 0f, Paint().apply { colorFilter = art.lineFilter(style.onLight) })
+            }
             IconRecipe.PACK_TINTED -> {
                 val adaptive = fromPack as? AdaptiveIconDrawable
                 val layer = adaptive?.let { it.monochrome ?: it.foreground }
@@ -216,7 +225,11 @@ class IconLoader(
         val size = style.sizePx
         val adaptive = icon as? AdaptiveIconDrawable
         when (recipe) {
-            IconRecipe.PACK, IconRecipe.ORIGINAL, IconRecipe.ORIGINAL_ON_SURFACE -> drawWhole(icon, size, null)
+            IconRecipe.PACK -> {
+                val art = layer(size) { it.drawWhole(icon, size, null) }
+                drawBitmap(art, 0f, 0f, Paint().apply { colorFilter = art.lineFilter(style.onLight) })
+            }
+            IconRecipe.ORIGINAL, IconRecipe.ORIGINAL_ON_SURFACE -> drawWhole(icon, size, null)
             IconRecipe.TONED_ON_SURFACE -> drawWhole(icon, size, tones(style.accent))
             IconRecipe.PACK_TINTED, IconRecipe.MONOCHROME_ON_SURFACE -> {
                 val front = monochrome ?: adaptive?.let { it.monochrome ?: it.foreground }
@@ -253,6 +266,28 @@ class IconLoader(
     private fun Bitmap.isBlot(): Boolean {
         val steps = (0..BLOT_STEPS).map { ((0.2f + 0.6f * it / BLOT_STEPS) * (width - 1)).roundToInt() }
         return steps.all { x -> steps.all { y -> Color.alpha(getPixel(x, y)) > 250 } }
+    }
+
+    /** Linhas brancas somem num fundo claro, e pretas num escuro: nesses casos, a tinta que aparece. */
+    private fun Bitmap.lineFilter(onLight: Boolean?): PorterDuffColorFilter? {
+        if (onLight == null) return null
+        val pixels = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }
+        var solid = 0
+        var light = 0L
+        var tint = 0L
+        for (pixel in pixels) {
+            if (Color.alpha(pixel) < 128) continue
+            val r = red(pixel)
+            val g = green(pixel)
+            val b = blue(pixel)
+            solid++
+            light += (r * 2 + g * 7 + b) / 10
+            tint += maxOf(r, g, b) - minOf(r, g, b)
+        }
+        // Desenhos cheios ou coloridos se destacam sozinhos.
+        if (solid == 0 || solid > pixels.size * LINE_COVER || tint / solid > 40) return null
+        val lost = if (onLight) light / solid > 150 else light / solid < 90
+        return if (lost) PorterDuffColorFilter(if (onLight) DARK_LINE else Color.WHITE, PorterDuff.Mode.SRC_IN) else null
     }
 
     private fun Canvas.drawSurface(style: IconStyle) {

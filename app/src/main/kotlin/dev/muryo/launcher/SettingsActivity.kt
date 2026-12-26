@@ -1,5 +1,7 @@
 package dev.muryo.launcher
 
+import dev.muryo.launcher.ui.settings.GestureSection
+import dev.muryo.launcher.apps.LockService
 import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
@@ -215,6 +217,11 @@ class SettingsActivity : ComponentActivity() {
                             onImport = { choose(pickFont) },
                             onDelete = ::deleteFont,
                         )
+                    }
+                    Section.GESTURES -> {
+                        val apps by app.apps.apps.collectAsStateWithLifecycle()
+                        val canLock by LockService.ready.collectAsStateWithLifecycle()
+                        GestureSection(settings, update, apps.orEmpty(), canLock) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                     }
                     Section.ANIMATION -> AnimationSection(settings, update)
                     Section.WALLPAPER -> {

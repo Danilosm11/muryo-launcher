@@ -419,4 +419,60 @@ class HomeDragTest {
         lift()
         assertEquals(listOf<HomeEvent>(DrawerFolderEvent.Join(agenda, entries.last().key)), events)
     }
+
+    private fun openFolder(): Offset {
+        openDrawer(Folder("p", "Jogos", entries.take(3).map { it.key }))
+        rule.onNodeWithText("Jogos").performClick()
+        rule.waitForIdle()
+        val at = center(rule.onNodeWithText("Agenda"))
+        hold(at)
+        return at
+    }
+
+    @Test
+    fun tremorDoDedoNaPastaNaoArrasta() {
+        val at = openFolder()
+        // Mais que o limite comum de arraste, menos que o da pasta.
+        moveTo(at + Offset(80f, 0f))
+        assertNull(drag.item)
+        panel.assertExists()
+        rule.onNodeWithText("Tirar da pasta").assertExists()
+        lift()
+        assertEquals(emptyList<HomeEvent>(), events)
+    }
+
+    @Test
+    fun andarDeVerdadeNaPastaArrasta() {
+        val at = openFolder()
+        moveTo(at + Offset(0f, 220f))
+        assertEquals(agenda, drag.item?.key)
+        lift()
+    }
+
+    @Test
+    fun gestosDaTelaInicial() {
+        val gestures = dev.muryo.launcher.settings.Gestures(
+            doubleTap = dev.muryo.launcher.settings.Gesture(dev.muryo.launcher.settings.GestureAction.LOCK),
+        )
+        settings = settings.copy(home = HomeSettings(dockApps = listOf(null)), gestures = gestures)
+        show()
+        val empty = center(rule.onNodeWithTag("grade-9"))
+        touch { down(empty); up(); advanceEventTime(100); down(empty); up() }
+        rule.waitForIdle()
+        assertEquals(listOf<HomeEvent>(HomeEvent.LockScreen), events)
+        events.clear()
+        fun swipe(vararg steps: Float) {
+            touch { down(empty); for (y in steps) repeat(10) { advanceEventTime(16); moveBy(Offset(0f, y)) }; advanceEventTime(16); up() }
+            rule.waitForIdle()
+        }
+        swipe(40f)
+        assertEquals(listOf<HomeEvent>(HomeEvent.OpenNotifications), events)
+        events.clear()
+        swipe(-40f)
+        assertEquals(listOf<HomeEvent>(HomeEvent.OpenDrawer), events)
+        events.clear()
+        // Puxou a gaveta e desistiu.
+        swipe(-40f, 40f)
+        assertEquals(emptyList<HomeEvent>(), events)
+    }
 }

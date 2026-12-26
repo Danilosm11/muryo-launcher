@@ -24,6 +24,7 @@ enum class Section(@StringRes val title: Int) {
     FONT(R.string.section_font),
     WALLPAPER(R.string.section_wallpaper),
     ANIMATION(R.string.section_animation),
+    GESTURES(R.string.section_gestures),
 }
 
 private val PRESETS = listOf(

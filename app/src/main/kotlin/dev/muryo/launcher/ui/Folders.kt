@@ -1,5 +1,9 @@
 package dev.muryo.launcher.ui
 
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -85,8 +89,10 @@ internal fun FolderIcon(id: String, sizeDp: Int) {
     // Nos formatos sem cantos cabe menos.
     val small = if (shape == panelShape()) sizeDp * 3 / 8 else sizeDp * 5 / 16
     Box(Modifier.size(sizeDp.dp).themedPanel(shape), Alignment.Center) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            for (pair in apps.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { for (app in pair) AppIcon(app, small) }
+        CompositionLocalProvider(LocalIconOnLight provides isLight(LocalColors.current.surface)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (pair in apps.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { for (app in pair) AppIcon(app, small) }
+            }
         }
     }
 }
@@ -168,7 +174,11 @@ internal fun FolderPanel(
                 GridCells.Fixed(COLUMNS), Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(inside) { (key, app) -> FolderApp(folder.id, key, app, iconSize, inDrawer, onLaunch) { onTakeOut(key) } }
+                items(inside) { (key, app) ->
+                    CompositionLocalProvider(LocalIconOnLight provides isLight(colors.surface)) {
+                        FolderApp(folder.id, key, app, iconSize, inDrawer, onLaunch) { onTakeOut(key) }
+                    }
+                }
             }
             if (onAdd != null) TextButton(onAdd, Modifier.align(Alignment.CenterHorizontally)) {
                 Text(stringResource(if (inDrawer) R.string.add_apps else R.string.add_app), color = Color(colors.accent))
@@ -194,8 +204,9 @@ private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int,
         AppIcon(app.key, iconSize)
         Text(
             app.label, Modifier.padding(top = 6.dp, start = 3.dp, end = 3.dp),
-            color = Color(LocalColors.current.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelMedium,
+            color = Color(LocalColors.current.text), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            // Uma palavra maior que o lugar passa para a outra linha com hífen.
+            style = MaterialTheme.typography.labelMedium.copy(lineBreak = LineBreak.Heading, hyphens = Hyphens.Auto, localeList = LocaleList("pt-BR")),
         )
         ItemMenu(
             open = menu,

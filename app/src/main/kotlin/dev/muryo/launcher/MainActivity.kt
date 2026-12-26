@@ -1,5 +1,7 @@
 package dev.muryo.launcher
 
+import dev.muryo.launcher.apps.openNotifications
+import dev.muryo.launcher.apps.LockService
 import dev.muryo.launcher.settings.resetStopwatch
 import dev.muryo.launcher.settings.toggleStopwatch
 import dev.muryo.launcher.settings.styleWidget
@@ -307,6 +309,8 @@ class MainActivity : ComponentActivity() {
                 updateHome { if (event.keep) it.takeOutToHome(event.folder, event.key, installed) else it.takeOut(event.folder, event.key) }
             }
             is HomeEvent.Move -> updateHome { it.move(event.ref, event.delta) }
+            HomeEvent.OpenNotifications -> if (!openNotifications(this)) toast(R.string.notifications_failed)
+            HomeEvent.LockScreen -> if (!LockService.lock()) toast(R.string.lock_failed)
             HomeEvent.AddWidget -> startActivity(Intent(this, WidgetActivity::class.java))
             is HomeEvent.MoveWidget -> updateHome { it.moveWidget(event.id, event.to) }
             is HomeEvent.ResizeWidget -> updateHome { it.resizeWidget(event.id, event.columns, event.rows) }

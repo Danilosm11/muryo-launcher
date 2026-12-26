@@ -66,6 +66,9 @@ data class IconChoice(val pack: String?, val tint: Boolean, val shape: IconShape
 val LocalIconChoice = staticCompositionLocalOf { IconChoice(null, false) }
 val LocalIconLoader = staticCompositionLocalOf<IconLoader?> { null }
 
+/** Se o que está atrás dos ícones é claro; `null` onde é o fundo da gaveta. */
+val LocalIconOnLight = staticCompositionLocalOf<Boolean?> { null }
+
 /** Muda quando algum ícone precisa ser lido de novo. */
 val LocalIconVersion = staticCompositionLocalOf { 0 }
 
@@ -170,16 +173,27 @@ fun Modifier.themedPanel(shape: Shape = panelShape()): Modifier {
     }
 }
 
+internal fun isLight(color: Int) = Color(color).luminance() > 0.4f
+
 @Composable
 private fun iconStyle(sizeDp: Int): IconStyle {
     val choice = LocalIconChoice.current
     val colors = LocalColors.current
     val corner = LocalBorders.current.cornerDp
     val sizePx = with(LocalDensity.current) { sizeDp.dp.roundToPx() }
-    return remember(choice, colors, corner, sizePx) {
+    val behind = LocalIconOnLight.current
+    return remember(choice, colors, corner, sizePx, behind) {
         // Mais claro que o dock, para o formato aparecer também nele.
         val plate = if (choice.shape.cuts) colors.surface2 else colors.surface
-        IconStyle(choice.pack, choice.tint, colors.accent, plate, corner, sizePx, choice.shape)
+        IconStyle(
+            choice.pack, choice.tint, colors.accent, plate, corner, sizePx, choice.shape,
+            // Só os packs têm desenhos soltos; sem um, a gaveta e a tela inicial usam o mesmo ícone guardado.
+            onLight = when {
+                choice.pack == null -> null
+                choice.shape.cuts -> isLight(plate)
+                else -> behind ?: isLight(colors.background)
+            },
+        )
     }
 }
 
