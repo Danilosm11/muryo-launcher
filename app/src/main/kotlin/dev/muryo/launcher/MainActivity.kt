@@ -33,6 +33,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import dev.muryo.launcher.apps.BadgeService
 import dev.muryo.launcher.apps.LockService
 import dev.muryo.launcher.apps.copyText
+import dev.muryo.launcher.apps.openBrowser
 import dev.muryo.launcher.apps.openNotifications
 import dev.muryo.launcher.apps.searchStore
 import dev.muryo.launcher.apps.searchWeb
@@ -332,6 +333,7 @@ class MainActivity : ComponentActivity() {
             is HomeEvent.Move -> updateHome { it.move(event.ref, event.delta) }
             HomeEvent.OpenNotifications -> if (!openNotifications(this)) toast(R.string.notifications_failed)
             HomeEvent.LockScreen -> if (!LockService.lock()) toast(if (LockService.allowed(this)) R.string.lock_not_ready else R.string.lock_failed)
+            HomeEvent.OpenBrowser -> if (!openBrowser(this)) toast(R.string.browser_failed)
             HomeEvent.GestureAppGone -> toast(R.string.gesture_app_gone)
             HomeEvent.AddWidget -> startActivity(Intent(this, WidgetActivity::class.java))
             is HomeEvent.MoveWidget -> updateHome { it.moveWidget(event.id, event.to, listed) }
@@ -403,6 +405,7 @@ class MainActivity : ComponentActivity() {
                 app.updateSettings { it.hide(event.key, installed) }
                 toast(R.string.app_hidden)
             }
+            is DrawerEvent.Home -> onHomeEvent(event.event)
             is DrawerEvent.Info -> app.apps.showInfo(event.key)
             is DrawerEvent.Copy -> copyText(this, event.text)
             is DrawerEvent.SearchWeb -> if (!searchWeb(this, event.text)) toast(R.string.search_failed)

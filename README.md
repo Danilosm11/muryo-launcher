@@ -17,7 +17,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.12-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.13-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
@@ -69,10 +69,11 @@ Um tema é um arquivo `.ron` do COSMIC. O Muryo lê também um campo só dele, q
 - Em Configurações, Ícones, escolha o tamanho, o espaço entre os ícones, o formato deles e a luz ou sombra atrás das letras.
 - Na gaveta também: solte um app em cima de outro para criar uma pasta. Ela fica no alto; a busca acha todos os apps.
 - Mais rápido: toque no + ao lado da busca, ou em "Adicionar apps" com a pasta aberta, e marque todos os apps de uma vez.
-- Para levar um app da gaveta à tela inicial, arraste até o lugar da busca.
+- Para levar um app da gaveta à tela inicial, arraste até o lugar da busca. Dentro de uma pasta da gaveta, segure o app e toque em "Adicionar à tela inicial".
 - Segure um app na gaveta para escondê-lo. Para mostrar de novo: Configurações, Gaveta.
 - Em Configurações, "Exportar opções" guarda tudo num arquivo, menos os widgets de outros apps.
-- Em Configurações, Gestos, escolha o que fazem dois toques e deslizar para baixo: notificações, apagar a tela, busca, um app... Se o Android não deixar ligar a permissão de apagar a tela, abra Apps, Muryo Launcher, o menu ⋮ e toque em Permitir configurações restritas.
+- Deslize para a direita, na gaveta ou na primeira página da tela inicial, para abrir o navegador padrão.
+- Em Configurações, Gestos, escolha o que fazem dois toques, deslizar para baixo e deslizar para a direita: navegador, notificações, apagar a tela, busca, um app... Se o Android não deixar ligar a permissão de apagar a tela, abra Apps, Muryo Launcher, o menu ⋮ e toque em Permitir configurações restritas.
   Apagar a tela pede uma permissão de acessibilidade, usada só para isso.
 - Deslize para cima para abrir a gaveta; toque na busca para já digitar.
 - Se o launcher falhar duas vezes ao abrir, ele entra no modo seguro sem apagar as suas opções,

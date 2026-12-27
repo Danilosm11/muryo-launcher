@@ -424,6 +424,18 @@ class DrawerScreenTest {
     private val folder get() = dev.muryo.launcher.settings.Folder("p", "", entries.filter { it.label in setOf("Calculadora", "Câmera") }.map { it.key })
 
     @Test
+    fun appDentroDaPastaPodeIrParaATelaInicial() {
+        settings = settings.copy(drawer = settings.drawer.copy(folders = listOf(folder)))
+        show()
+        rule.onNodeWithTag("pasta-da-gaveta").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Câmera").performTouchInput { longClick() }
+        rule.onNodeWithText("Adicionar à tela inicial").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf<DrawerEvent>(DrawerEvent.AddTo(Slots.GRID, entries.first { it.label == "Câmera" }.key)), events)
+    }
+
+    @Test
     fun pastaSemNomeGuardaOsAppsEABuscaAchaTodos() {
         settings = settings.copy(drawer = settings.drawer.copy(folders = listOf(folder)))
         show()

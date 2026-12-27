@@ -29,6 +29,7 @@ internal val GestureAction.title: Int
         GestureAction.SEARCH -> R.string.gesture_search
         GestureAction.DRAWER -> R.string.gesture_drawer
         GestureAction.SETTINGS -> R.string.gesture_settings
+        GestureAction.BROWSER -> R.string.gesture_browser
         GestureAction.APP -> R.string.gesture_app
     }
 
@@ -39,11 +40,12 @@ fun GestureSection(settings: MuryoSettings, onUpdate: SettingsUpdate, apps: List
     fun change(f: (Gestures) -> Gestures) = onUpdate { it.copy(gestures = f(it.gestures)) }
 
     Hint(stringResource(R.string.gestures_hint))
-    if (!canLock && GestureAction.LOCK in listOf(gestures.doubleTap.action, gestures.swipeDown.action)) {
+    if (!canLock && GestureAction.LOCK in listOf(gestures.doubleTap.action, gestures.swipeDown.action, gestures.swipeRight.action)) {
         ActionRow(stringResource(R.string.allow_lock), stringResource(R.string.allow_lock_hint), onClick = onAskLock)
     }
     GestureChoice(stringResource(R.string.double_tap), gestures.doubleTap, apps) { new -> change { it.copy(doubleTap = new) } }
     GestureChoice(stringResource(R.string.swipe_down), gestures.swipeDown, apps) { new -> change { it.copy(swipeDown = new) } }
+    GestureChoice(stringResource(R.string.swipe_right), gestures.swipeRight, apps) { new -> change { it.copy(swipeRight = new) } }
 }
 
 @Composable

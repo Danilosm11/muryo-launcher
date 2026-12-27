@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
 import androidx.core.net.toUri
@@ -26,6 +27,22 @@ fun searchStore(context: Context, text: String): Boolean =
 /** O próprio Android avisa que copiou. */
 fun copyText(context: Context, text: String) =
     context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(text, text))
+
+/**
+ * O navegador padrão, onde a pessoa parou: abre o app, sem endereço, para não criar uma aba a cada vez.
+ * Sem um padrão, quem pergunta qual é o Android.
+ */
+fun openBrowser(context: Context): Boolean {
+    val packages = context.packageManager
+    val web = Intent(Intent.ACTION_VIEW, "http://".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
+    val own = packages.resolveActivity(web, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+    return context.openFirst(
+        *listOfNotNull(
+            own?.let(packages::getLaunchIntentForPackage),
+            Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER),
+        ).toTypedArray(),
+    )
+}
 
 private fun Context.openFirst(vararg intents: Intent): Boolean = intents.any { intent ->
     try {

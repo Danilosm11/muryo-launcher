@@ -119,6 +119,8 @@ internal fun FolderPanel(
     onClosed: () -> Unit = {},
     inDrawer: Boolean = false,
     onUnlock: () -> Unit = {},
+    /** Nulo quando não há o que oferecer: a pasta já está na tela inicial, ou a grade não aparece. */
+    onAddHome: ((AppKey) -> Unit)? = null,
 ) {
     BackHandler(enabled = open, onBack = onClose)
     val millis = (FOLDER_MILLIS * LocalMotion.current.factor).toInt()
@@ -184,7 +186,7 @@ internal fun FolderPanel(
             ) {
                 items(inside) { (key, app) ->
                     CompositionLocalProvider(LocalIconOnLight provides isLight(colors.surface)) {
-                        FolderApp(folder.id, key, app, iconSize, inDrawer, onLaunch, onUnlock) { onTakeOut(key) }
+                        FolderApp(folder.id, key, app, iconSize, inDrawer, onLaunch, onUnlock, onAddHome) { onTakeOut(key) }
                     }
                 }
             }
@@ -196,7 +198,7 @@ internal fun FolderPanel(
 }
 
 @Composable
-private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int, inDrawer: Boolean, onLaunch: (AppKey) -> Unit, onUnlock: () -> Unit, onTakeOut: () -> Unit) {
+private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int, inDrawer: Boolean, onLaunch: (AppKey) -> Unit, onUnlock: () -> Unit, onAddHome: ((AppKey) -> Unit)?, onTakeOut: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val locked = LocalHomeLocked.current && !inDrawer
     val drag = LocalHomeDrag.current
@@ -222,7 +224,11 @@ private fun FolderApp(folder: String, key: AppKey, app: AppEntry, iconSize: Int,
             open = menu,
             onDismiss = { menu = false },
             app = app.key,
-            items = listOf(if (locked) MenuItem(stringResource(R.string.unlock_home), action = onUnlock) else MenuItem(stringResource(R.string.take_out), action = onTakeOut)),
+            items = listOfNotNull(
+                // A chave do app instalado, que pode não ser a que a pasta guardou.
+                onAddHome?.let { add -> MenuItem(stringResource(R.string.add_to_home)) { add(app.key) } },
+                if (locked) MenuItem(stringResource(R.string.unlock_home), action = onUnlock) else MenuItem(stringResource(R.string.take_out), action = onTakeOut),
+            ),
         )
     }
 }

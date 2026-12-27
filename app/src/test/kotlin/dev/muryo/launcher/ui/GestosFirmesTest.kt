@@ -31,7 +31,7 @@ class GestosFirmesTest {
     private val a = AppKey("a", "a.Main", 0)
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val widgets = Widgets(context)
-    private val gestos = Gestures(doubleTap = Gesture(GestureAction.LOCK))
+    private val gestos = Gestures(doubleTap = Gesture(GestureAction.LOCK), swipeRight = Gesture(GestureAction.NONE))
 
     private fun show(home: HomeSettings = HomeSettings(dockApps = listOf(a)), g: Gestures = gestos) {
         val s = MuryoSettings(home = home, gestures = g)

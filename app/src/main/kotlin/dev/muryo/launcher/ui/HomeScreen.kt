@@ -120,6 +120,7 @@ sealed interface HomeEvent {
     ) : HomeEvent
 
     data object OpenNotifications : HomeEvent
+    data object OpenBrowser : HomeEvent
     data object LockScreen : HomeEvent
 
     /** O app de um gesto foi desinstalado. */
@@ -144,8 +145,20 @@ sealed interface HomeEvent {
     data class Move(val ref: SlotRef, val delta: Int) : HomeEvent
 }
 
-private val SWIPE_DISTANCE = 64.dp
-private const val SWIPE_VELOCITY = 700f
+internal val SWIPE_DISTANCE = 64.dp
+internal const val SWIPE_VELOCITY = 700f
+
+/** O que o gesto pede, igual na tela inicial e na gaveta. */
+internal fun Gesture.event(installed: Set<AppKey>): HomeEvent? = when (action) {
+    GestureAction.NONE -> null
+    GestureAction.NOTIFICATIONS -> HomeEvent.OpenNotifications
+    GestureAction.LOCK -> HomeEvent.LockScreen
+    GestureAction.SEARCH -> HomeEvent.OpenSearch
+    GestureAction.DRAWER -> HomeEvent.OpenDrawer
+    GestureAction.SETTINGS -> HomeEvent.OpenSettings
+    GestureAction.BROWSER -> HomeEvent.OpenBrowser
+    GestureAction.APP -> app?.let { installed.current(it) }?.let(HomeEvent::Launch) ?: HomeEvent.GestureAppGone
+}
 
 /**
  * [onDrag] recebe cada movimento vertical, para a gaveta acompanhar o dedo;
@@ -181,19 +194,10 @@ fun HomeScreen(
             else -> onEvent(event)
         }
     }
-    val run: (Gesture) -> Unit = { gesture ->
-        when (gesture.action) {
-            GestureAction.NONE -> Unit
-            GestureAction.NOTIFICATIONS -> onEvent(HomeEvent.OpenNotifications)
-            GestureAction.LOCK -> onEvent(HomeEvent.LockScreen)
-            GestureAction.SEARCH -> onEvent(HomeEvent.OpenSearch)
-            GestureAction.DRAWER -> onEvent(HomeEvent.OpenDrawer)
-            GestureAction.SETTINGS -> onEvent(HomeEvent.OpenSettings)
-            GestureAction.APP -> onEvent(gesture.app?.let { apps.keys.current(it) }?.let(HomeEvent::Launch) ?: HomeEvent.GestureAppGone)
-        }
-    }
+    val run: (Gesture) -> Unit = { gesture -> gesture.event(apps.keys)?.let(onEvent) }
+    var firstPage by remember { mutableStateOf(true) }
     // Os gestos não existem para quem usa o TalkBack: cada um vira uma ação com nome.
-    val spokenGestures = listOf(settings.gestures.doubleTap, settings.gestures.swipeDown)
+    val spokenGestures = listOf(settings.gestures.doubleTap, settings.gestures.swipeDown, settings.gestures.swipeRight)
         .filter { it.action != GestureAction.NONE && it.action != GestureAction.DRAWER }.distinct().map { gesture ->
             val app = gesture.app?.takeIf { gesture.action == GestureAction.APP }?.let { apps.keys.current(it) }?.let(apps::get)
             CustomAccessibilityAction(if (app != null) stringResource(R.string.open_app, app.spoken) else stringResource(gesture.action.title)) { run(gesture); true }
@@ -204,6 +208,8 @@ fun HomeScreen(
     Box(
         Modifier
             .fillMaxSize()
+            // Nas outras páginas, arrastar para a direita volta uma.
+            .swipeRight(settings.gestures.swipeRight.action != GestureAction.NONE, { firstPage }) { run(settings.gestures.swipeRight) }
             // Recomeça junto com o estado do menu; senão, gravaria no estado antigo.
             .homeGestures(
                 homePresses,
@@ -241,7 +247,7 @@ fun HomeScreen(
             if (home.search == SearchPlace.TOP) SearchBar { onEvent(HomeEvent.OpenSearch) }
             if (home.clockEnabled) Clock()
             CompositionLocalProvider(LocalIconOnLight provides iconsOnLight()) {
-                if (gridAvailable) SlotPages(settings, apps, send, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                if (gridAvailable) SlotPages(settings, apps, send, Modifier.weight(1f)) { firstPage = it } else Spacer(Modifier.weight(1f))
                 if (home.rowEnabled) SlotRow(Slots.ROW, settings, apps, send, Modifier.testTag("fileira"))
             }
             if (home.dockEnabled) {
@@ -355,6 +361,7 @@ private fun SlotPages(
     apps: Map<AppKey, AppEntry>,
     onEvent: (HomeEvent) -> Unit,
     modifier: Modifier,
+    onFirstPage: (Boolean) -> Unit,
 ) {
     val home = settings.home
     val drag = LocalHomeDrag.current
@@ -366,6 +373,9 @@ private fun SlotPages(
     val count = rememberUpdatedState(maxOf(wanted, here + 1))
     val pager = rememberPagerState { count.value }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { here = it } }
+    val first by rememberUpdatedState(onFirstPage)
+    // Parada na primeira: no meio de uma virada, o arrasto ainda é das páginas.
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage == 0 && !pager.isScrollInProgress }.collect { first(it) } }
     val homePresses = LocalHomePresses.current
     LaunchedEffect(homePresses) { if (pager.currentPage != 0) pager.animateScrollToPage(0) }
 

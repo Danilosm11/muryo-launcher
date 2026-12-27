@@ -104,6 +104,7 @@ import dev.muryo.launcher.settings.AddPlace
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.DrawerLayout
 import dev.muryo.launcher.settings.DrawerSettings
+import dev.muryo.launcher.settings.GestureAction
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
 import dev.muryo.launcher.settings.SlotRef
@@ -129,6 +130,8 @@ sealed interface DrawerEvent {
     data class Copy(val text: String) : DrawerEvent
     data class SearchWeb(val text: String) : DrawerEvent
     data class SearchStore(val text: String) : DrawerEvent
+    /** Um gesto na gaveta que faz o mesmo que na tela inicial. */
+    data class Home(val event: HomeEvent) : DrawerEvent
 }
 
 private const val DRAWER_MILLIS = 250
@@ -309,6 +312,10 @@ fun DrawerScreen(
         Column(
             Modifier
                 .fillMaxSize()
+                // Escolhendo um app para um lugar, o gesto tiraria a pessoa do meio da escolha.
+                .swipeRight(settings.gestures.swipeRight.action != GestureAction.NONE && mode is DrawerMode.Browse, { true }) {
+                    settings.gestures.swipeRight.event(apps.keys)?.let { onEvent(DrawerEvent.Home(it)) }
+                }
                 .themedBackground()
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .imePadding()
@@ -396,6 +403,7 @@ fun DrawerScreen(
                     choose(it)
                 },
                 onTakeOut = { onEvent(DrawerFolderEvent.TakeOut(folder.id, it)) },
+                onAddHome = if (rowAvailable && mode is DrawerMode.Browse) ({ addTo(Slots.GRID, it) }) else null,
                 onAdd = { filling = folder.id },
                 onRename = { naming = folder.id },
                 open = folderOpen,

@@ -231,15 +231,17 @@
     <string name="glass">Vidro</string>
     <string name="gloss">Brilho</string>
     <string name="section_gestures">Gestos</string>
-    <string name="gestures_hint">Valem num espaço vazio da tela inicial. Deslizar para cima sempre abre a gaveta.</string>
+    <string name="gestures_hint">Dois toques e deslizar para baixo valem num espaço vazio da tela inicial. Deslizar para a direita vale na gaveta e na tela inicial, a partir da primeira página. Deslizar para cima sempre abre a gaveta.</string>
     <string name="double_tap">Dois toques</string>
     <string name="swipe_down">Deslizar para baixo</string>
+    <string name="swipe_right">Deslizar para a direita</string>
     <string name="gesture_none">Nada</string>
     <string name="gesture_notifications">Notificações</string>
     <string name="gesture_lock">Apagar a tela</string>
     <string name="gesture_search">Busca</string>
     <string name="gesture_drawer">Gaveta</string>
     <string name="gesture_settings">Configurações</string>
+    <string name="gesture_browser">Navegador</string>
     <string name="gesture_app">Abrir um app</string>
     <string name="gesture_which_app">App para abrir</string>
     <string name="gesture_no_app">Nenhum escolhido</string>
@@ -252,6 +254,7 @@
     <string name="notifications_failed">Este celular não deixou abrir as notificações</string>
     <string name="settings_lost">Suas configurações não puderam ser lidas e voltaram ao padrão. O Muryo guardou uma cópia delas.</string>
     <string name="open_app">Abrir %1$s</string>
+    <string name="browser_failed">Não foi possível abrir o navegador</string>
     <string name="gesture_app_gone">O app deste gesto não está instalado. Escolha outro em Configurações, Gestos</string>
     <string name="lock_not_ready">O Android ainda está ligando essa função. Tente de novo em instantes</string>
     <string name="lock_home">Bloquear a tela inicial</string>
