@@ -13,8 +13,9 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import kotlin.math.abs
 
 /**
- * Arrastar para a direita. Olha antes dos filhos, para valer em cima dos ícones e das páginas;
- * depois de assumir, consome o movimento, e o que estava embaixo desiste do toque.
+ * Arrastar para a direita. Olha antes dos filhos, para valer em cima dos ícones e das páginas.
+ * Só assume depois de meio caminho: antes disso é um toque torto, que continua sendo de quem foi tocado.
+ * Assumido, consome o movimento, e o que estava embaixo desiste do toque.
  * [enabled] é perguntado quando o dedo desce, e não ao soltar.
  */
 @Composable
@@ -30,6 +31,7 @@ internal fun Modifier.swipeRight(active: Boolean, enabled: () -> Boolean, onSwip
             val tracker = VelocityTracker()
             tracker.addPointerInputChange(down)
             var mine = false
+            val far = SWIPE_DISTANCE.toPx()
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -41,15 +43,15 @@ internal fun Modifier.swipeRight(active: Boolean, enabled: () -> Boolean, onSwip
                     // Segurar e depois mover é arrastar o app.
                     if (!change.pressed || change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
                     val slop = viewConfiguration.touchSlop
-                    val sideways = moved.x > slop && moved.x > 2 * abs(moved.y)
+                    val sideways = moved.x > 2 * abs(moved.y)
                     if (moved.x < -slop || (!sideways && abs(moved.y) > slop)) break
-                    if (!sideways) continue
+                    if (!sideways || moved.x <= far / 2) continue
                     mine = true
                 }
                 change.consume()
                 if (!change.pressed) {
                     val velocity = tracker.calculateVelocity().x
-                    if (velocity > SWIPE_VELOCITY || (moved.x > SWIPE_DISTANCE.toPx() && velocity > -SWIPE_VELOCITY)) swipe()
+                    if (moved.x > far / 2 && (velocity > SWIPE_VELOCITY || (moved.x > far && velocity > -SWIPE_VELOCITY))) swipe()
                     break
                 }
             }

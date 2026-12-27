@@ -79,6 +79,7 @@ class ArrastoDireitaTest {
         rule.waitForIdle()
     }
 
+    private fun app() = rule.onNodeWithContentDescription("Agenda").fetchSemanticsNode().boundsInRoot.center
     private fun meio(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.center
     private fun touch(b: TouchInjectionScope.() -> Unit) { rule.onNodeWithTag("tela").performTouchInput(b); rule.waitForIdle() }
     private fun TouchInjectionScope.anda(x: Float, y: Float, n: Int = 10) = repeat(n) { advanceEventTime(16); moveBy(Offset(x, y)) }
@@ -87,7 +88,7 @@ class ArrastoDireitaTest {
 
     @Test fun abreNoLugarVazio() { home(); direita(meio("grade-9")); assertEquals(navegador, events) }
 
-    @Test fun comecandoNumAppAbreONavegadorENaoOApp() { home(); direita(meio("dock")); assertEquals(navegador, events) }
+    @Test fun comecandoNumAppAbreONavegadorENaoOApp() { home(); direita(app()); assertEquals(navegador, events) }
 
     @Test fun naPrimeiraDeDuasPaginasAbre() { home(duasPaginas); direita(meio("grade-9")); assertEquals(navegador, events) }
 
@@ -100,6 +101,13 @@ class ArrastoDireitaTest {
         assertEquals(emptyList<HomeEvent>(), events)
         direita(p)
         assertEquals(navegador, events)
+    }
+
+    /** Rápido, mas curto: 60 px (20 dp) não são um arrasto. */
+    @Test fun toqueTortoNumAppAbreOAppENaoONavegador() {
+        home(); val p = app()
+        touch { down(p); anda(30f, 0f, 2); up() }
+        assertEquals(listOf<HomeEvent>(HomeEvent.Launch(a)), events)
     }
 
     @Test fun paraAEsquerdaNaoAbre() {
