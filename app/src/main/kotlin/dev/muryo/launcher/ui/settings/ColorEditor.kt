@@ -76,14 +76,7 @@ fun ColorEditor(
     onSave: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var hsv by remember { mutableStateOf(initial.toHsv()) }
-    var text by remember { mutableStateOf(toHex(initial)) }
-    val typed = parseHex(text)
-    fun pick(new: Hsv) {
-        hsv = new
-        text = toHex(new.toArgb())
-        onPreview(new.toArgb())
-    }
+    var picked by remember { mutableStateOf<Int?>(initial) }
 
     BackHandler(onBack = onDismiss)
     Column(
@@ -91,22 +84,41 @@ fun ColorEditor(
         Arrangement.spacedBy(16.dp),
     ) {
         Text(title, color = Color(LocalColors.current.accent), style = MaterialTheme.typography.titleMedium)
+        ColorPicker(initial) {
+            picked = it
+            it?.let(onPreview)
+        }
+        val color = picked
+        if (color != null && hardToRead(color)) {
+            Text(stringResource(R.string.low_contrast), color = Color(LocalColors.current.alert))
+        }
+        SaveRow(enabled = color != null, onSave = { if (color != null) onSave(color) }, onDismiss)
+    }
+}
+
+/** O quadrado, a barra e o código da cor. [onPick] recebe cada cor escolhida, ou `null` enquanto o código está incompleto. */
+@Composable
+internal fun ColorPicker(initial: Int, modifier: Modifier = Modifier, onPick: (Int?) -> Unit) {
+    var hsv by remember { mutableStateOf(initial.toHsv()) }
+    var text by remember { mutableStateOf(toHex(initial)) }
+    val typed = parseHex(text)
+    fun pick(new: Hsv) {
+        hsv = new
+        text = toHex(new.toArgb())
+        onPick(new.toArgb())
+    }
+    Column(modifier, Arrangement.spacedBy(16.dp)) {
         SaturationSquare(hsv, ::pick)
         HueBar(hsv, ::pick)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Swatch(typed ?: hsv.toArgb(), 44)
             TextInput(text, stringResource(R.string.hex), Modifier.weight(1f).testTag("hex"), error = typed == null) { new ->
                 text = new
-                parseHex(new)?.let {
-                    hsv = it.toHsv()
-                    onPreview(it)
-                }
+                val color = parseHex(new)
+                if (color != null) hsv = color.toHsv()
+                onPick(color)
             }
         }
-        if (typed != null && hardToRead(typed)) {
-            Text(stringResource(R.string.low_contrast), color = Color(LocalColors.current.alert))
-        }
-        SaveRow(enabled = typed != null, onSave = { if (typed != null) onSave(typed) }, onDismiss)
     }
 }
 

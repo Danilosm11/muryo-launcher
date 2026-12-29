@@ -30,6 +30,9 @@ import dev.muryo.launcher.search.AppEntry
 import dev.muryo.launcher.settings.AppKey
 import dev.muryo.launcher.settings.ClockColor
 import dev.muryo.launcher.settings.HomeSettings
+import dev.muryo.launcher.settings.OwnKind
+import dev.muryo.launcher.settings.OwnWidget
+import dev.muryo.launcher.settings.HomeWidget
 import dev.muryo.launcher.settings.KnownWallpaper
 import dev.muryo.launcher.settings.MuryoSettings
 import dev.muryo.launcher.settings.SearchPlace
@@ -337,5 +340,30 @@ class HomeScreenTest {
         val first = rule.onNodeWithTag("grade-0").fetchSemanticsNode().boundsInRoot
         val last = rule.onNodeWithTag("grade-3").fetchSemanticsNode().boundsInRoot
         assertEquals(first.left, rule.onRoot().fetchSemanticsNode().size.width - last.right, 4f)
+    }
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun menosEspacoNaoEncolheOsWidgets() {
+        // Um widget no alto, da largura toda, e outro mais abaixo, com um app do lado.
+        val home = HomeSettings(
+            widgets = listOf(HomeWidget(-1, 0, 4, 1, OwnWidget(OwnKind.CLOCK)), HomeWidget(-2, 8, 2, 2, OwnWidget(OwnKind.DATE))),
+        )
+        settings = MuryoSettings(home = home.put(SlotRef(Slots.GRID, 4), entries[2].key).put(SlotRef(Slots.GRID, 5), entries[3].key))
+        show()
+        val top = bounds("widget--1")
+        val side = bounds("widget--2")
+        val icons = gap("E-mail", "Galeria")
+        settings = settings.copy(iconSpacing = 0f)
+        rule.waitForIdle()
+        assertEquals("o de cima nem se mexe", top, bounds("widget--1"))
+        assertEquals(side.size, bounds("widget--2").size)
+        assertTrue("os ícones se juntam", gap("E-mail", "Galeria").x < icons.x)
+        // Nada fica por cima de nada.
+        assertTrue(top.bottom <= bounds("grade-4").top + 1)
+        assertTrue(bounds("grade-4").bottom <= bounds("widget--2").top + 1)
+        assertTrue(bounds("widget--2").right <= bounds("grade-10").left + 1)
+        assertTrue(bounds("widget--2").bottom <= bounds("grade-16").top + 1)
     }
 }

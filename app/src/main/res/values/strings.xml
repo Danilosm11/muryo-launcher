@@ -61,7 +61,7 @@
     <string name="list">Lista por letra</string>
     <string name="columns">Colunas</string>
     <string name="icon_spacing">Espaço entre os ícones</string>
-    <string name="icon_spacing_hint">Vale para a tela inicial, o dock e a gaveta. Com pouco espaço, os widgets também diminuem e nomes compridos são cortados.</string>
+    <string name="icon_spacing_hint">Vale para a tela inicial, o dock e a gaveta. Com pouco espaço, nomes compridos são cortados. As linhas da tela inicial que têm widget não encolhem.</string>
     <string name="icon_size">Tamanho do ícone</string>
     <string name="show_labels">Mostrar nomes</string>
     <string name="speed">Velocidade</string>
@@ -283,4 +283,19 @@
     <string name="factory_number">Wallpaper %1$d</string>
     <string name="factory_open">Abrir %1$s</string>
     <string name="factory_none">Este celular não entrega os wallpapers dele para outros apps.</string>
+    <string name="paint_icon">Pintar ícone</string>
+    <string name="paint_title">Pintar %1$s</string>
+    <string name="paint_clear">Tirar a cor</string>
+    <string name="paint_other">Escolher outra cor</string>
+    <string name="paint_theme">Cor do tema</string>
+    <string name="paint_red">Vermelho</string>
+    <string name="paint_orange">Laranja</string>
+    <string name="paint_yellow">Amarelo</string>
+    <string name="paint_green">Verde</string>
+    <string name="paint_cyan">Ciano</string>
+    <string name="paint_blue">Azul</string>
+    <string name="paint_purple">Roxo</string>
+    <string name="paint_pink">Rosa</string>
+    <string name="paint_white">Branco</string>
+    <string name="paint_black">Preto</string>
 </resources>

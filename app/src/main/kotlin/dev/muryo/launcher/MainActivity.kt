@@ -54,6 +54,7 @@ import dev.muryo.launcher.settings.join
 import dev.muryo.launcher.settings.makeFolder
 import dev.muryo.launcher.settings.move
 import dev.muryo.launcher.settings.moveWidget
+import dev.muryo.launcher.settings.paintIcon
 import dev.muryo.launcher.settings.placeFor
 import dev.muryo.launcher.settings.put
 import dev.muryo.launcher.settings.removeWidget
@@ -77,6 +78,7 @@ import dev.muryo.launcher.ui.DrawerState
 import dev.muryo.launcher.ui.HomeDrag
 import dev.muryo.launcher.ui.HomeEvent
 import dev.muryo.launcher.ui.HomeScreen
+import dev.muryo.launcher.ui.IconPainter
 import dev.muryo.launcher.ui.LocalBadges
 import dev.muryo.launcher.ui.LocalHomeCovered
 import dev.muryo.launcher.ui.LocalHomeDrag
@@ -261,41 +263,45 @@ class MainActivity : ComponentActivity() {
                     .withShadow(settings.textShadow, settings.shadowStrength),
         ) {
             MuryoTheme(settings, fonts.launcher, fonts.clock) {
-                val height = remember { intArrayOf(1) }
-                DragLayer(
-                    drag, settings.drawer.iconSizeDp,
-                    onStart = { from -> if (from == null) drawer.hide() },
-                    // Solto antes de a gaveta sair da frente, a pessoa nem viu onde caiu.
-                    onEvent = { if (it is DrawerFolderEvent || drawer.progress < 0.5f) onHomeEvent(it) },
-                ) {
-                    Box(
-                        Modifier
-                            .onSizeChanged { height[0] = it.height.coerceAtLeast(1) }
-                            // Coberta pela gaveta, não é desenhada nem lida pelo TalkBack.
-                            .drawWithContent { if (drawer.progress < 1f) drawContent() }
-                            .then(if (drawer.open) Modifier.clearAndSetSemantics {} else Modifier),
+                val paint: (AppKey, Int?) -> Unit = { key, color -> app.updateSettings { it.paintIcon(key, color, installed()) } }
+                // No modo seguro as cores da pessoa não aparecem.
+                IconPainter(settings.iconColors, byKey, paint.takeUnless { safeMode }) {
+                    val height = remember { intArrayOf(1) }
+                    DragLayer(
+                        drag, settings.drawer.iconSizeDp,
+                        onStart = { from -> if (from == null) drawer.hide() },
+                        // Solto antes de a gaveta sair da frente, a pessoa nem viu onde caiu.
+                        onEvent = { if (it is DrawerFolderEvent || drawer.progress < 0.5f) onHomeEvent(it) },
                     ) {
-                        CompositionLocalProvider(LocalHomeCovered provides drawer.open) {
-                            HomeScreen(
-                                settings, byKey,
-                                onEvent = ::onHomeEvent,
-                                gridAvailable = !safeMode,
-                                onDrag = { drawer.drag(-it / height[0]) },
-                                onDragCancel = drawer::settle,
+                        Box(
+                            Modifier
+                                .onSizeChanged { height[0] = it.height.coerceAtLeast(1) }
+                                // Coberta pela gaveta, não é desenhada nem lida pelo TalkBack.
+                                .drawWithContent { if (drawer.progress < 1f) drawContent() }
+                                .then(if (drawer.open) Modifier.clearAndSetSemantics {} else Modifier),
+                        ) {
+                            CompositionLocalProvider(LocalHomeCovered provides drawer.open) {
+                                HomeScreen(
+                                    settings, byKey,
+                                    onEvent = ::onHomeEvent,
+                                    gridAvailable = !safeMode,
+                                    onDrag = { drawer.drag(-it / height[0]) },
+                                    onDragCancel = drawer::settle,
+                                )
+                            }
+                        }
+                        if (safeMode) {
+                            SafeModeNotice(
+                                onLeave = app.safeStart::leave,
+                                onSettings = { onHomeEvent(HomeEvent.OpenSettings) },
+                                Modifier.align(Alignment.Center).padding(24.dp),
                             )
                         }
-                    }
-                    if (safeMode) {
-                        SafeModeNotice(
-                            onLeave = app.safeStart::leave,
-                            onSettings = { onHomeEvent(HomeEvent.OpenSettings) },
-                            Modifier.align(Alignment.Center).padding(24.dp),
-                        )
-                    }
-                    DrawerHost(drawer) {
-                        // No modo seguro a fileira não aparece, então nada pode ir para ela.
-                        DrawerScreen(drawer, settings, index, byKey, lastOpened, rowAvailable = !safeMode) {
-                            onDrawerEvent(it, settings, byKey.keys)
+                        DrawerHost(drawer) {
+                            // No modo seguro a fileira não aparece, então nada pode ir para ela.
+                            DrawerScreen(drawer, settings, index, byKey, lastOpened, rowAvailable = !safeMode) {
+                                onDrawerEvent(it, settings, byKey.keys)
+                            }
                         }
                     }
                 }

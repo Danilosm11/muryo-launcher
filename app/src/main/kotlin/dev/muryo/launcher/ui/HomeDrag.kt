@@ -1,7 +1,5 @@
 package dev.muryo.launcher.ui
 
-import dev.muryo.launcher.settings.GRID_ROWS
-import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -47,9 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.muryo.launcher.R
 import dev.muryo.launcher.settings.AppKey
-import dev.muryo.launcher.settings.GRID_COLUMNS
 import dev.muryo.launcher.settings.HomeWidget
-import dev.muryo.launcher.settings.PAGE_SLOTS
 import dev.muryo.launcher.settings.SlotRef
 import dev.muryo.launcher.settings.Slots
 import dev.muryo.launcher.settings.cells
@@ -96,6 +92,9 @@ class HomeDrag {
     /** Se um widget cabe onde o dedo está. */
     internal var accepts: (HomeWidget) -> Boolean = { true }
 
+    /** O lugar aonde chega um widget que andou tanto, em pixels; `null` com o dedo fora da grade. */
+    internal var landsAt: (HomeWidget, Offset) -> Int? = { _, _ -> null }
+
     private fun under(key: AppKey) = cells[key]?.let { it.isAttached && it.boundsInRoot().contains(finger) } == true
 
     internal fun aim() {
@@ -128,14 +127,10 @@ class HomeDrag {
         to.takeIf { there.folderId != null || abs(finger.x - place.center.x) <= place.width * JOIN_ZONE }
     }
 
-    /** Onde o widget cairia: ele anda tantos lugares quanto o dedo andou, na página sob o dedo. `null` onde não cabe. */
+    /** Onde o widget cairia: o lugar mais perto do canto dele, na página sob o dedo. `null` onde não cabe. */
     private fun landing(widget: HomeWidget): HomeWidget? {
-        val over = target?.takeIf { it.slots == Slots.GRID } ?: return null
-        val cell = places[over]?.takeIf { it.width > 0 && it.height > 0 } ?: return null
-        val column = widget.at % GRID_COLUMNS + ((finger.x - start.x) / cell.width).roundToInt()
-        val row = widget.at % PAGE_SLOTS / GRID_COLUMNS + ((finger.y - start.y) / cell.height).roundToInt()
-        val at = row.coerceIn(0, GRID_ROWS - 1) * GRID_COLUMNS + column.coerceIn(0, GRID_COLUMNS - 1)
-        return widget.movedTo(over.index / PAGE_SLOTS * PAGE_SLOTS + at).takeIf(accepts)
+        if (removing || hidden) return null
+        return landsAt(widget, finger - start)?.let(widget::movedTo)?.takeIf(accepts)
     }
 
     /** Se [ref] recebe o que está no dedo. */

@@ -379,7 +379,19 @@ data class MuryoSettings(
     val gestures: Gestures = Gestures(),
     /** De ícones quase encostados (0) a espalhados pela tela toda (1). */
     val iconSpacing: Float = 1f,
+    /** Os apps com uma cor só deles. */
+    val iconColors: List<IconColor> = emptyList(),
 )
+
+/** [color] em ARGB, sempre opaca. */
+@Serializable
+data class IconColor(val key: AppKey, val color: Int)
+
+/** Pinta só o ícone de [key]; com [color] nula, ele volta a ser como os outros. */
+fun MuryoSettings.paintIcon(key: AppKey, color: Int?, installed: Set<AppKey>): MuryoSettings =
+    copy(iconColors = iconColors.filterNot { installed.same(it.key, key) } + listOfNotNull(color?.let { IconColor(key, it or OPAQUE) }))
+
+private const val OPAQUE = 0xFF000000.toInt()
 
 /** Entre [tight], o menor espaço que serve, e [full], o que há na tela. */
 fun MuryoSettings.spaced(tight: Float, full: Float): Float = if (tight >= full) full else tight + (full - tight) * iconSpacing

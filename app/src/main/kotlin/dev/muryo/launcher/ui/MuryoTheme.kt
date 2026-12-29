@@ -187,19 +187,26 @@ internal fun isLight(color: Int) = contrast(color, BLACK) > contrast(color, WHIT
 
 private const val BLACK = 0xFF000000.toInt()
 private const val WHITE = 0xFFFFFFFF.toInt()
+private const val PAINT_CONTRAST = 2.0
 
 @Composable
-private fun iconStyle(sizeDp: Int): IconStyle {
+private fun iconStyle(sizeDp: Int, paint: Int? = null): IconStyle {
     val choice = LocalIconChoice.current
     val colors = LocalColors.current
     val corner = LocalBorders.current.cornerDp
     val sizePx = with(LocalDensity.current) { sizeDp.dp.roundToPx() }
     val behind = LocalIconOnLight.current
-    return remember(choice, colors, corner, sizePx, behind) {
+    return remember(choice, colors, corner, sizePx, behind, paint) {
         // Mais claro que o dock, para o formato aparecer também nele.
-        val plate = if (choice.shape.cuts) colors.surface2 else colors.surface
+        val themed = if (choice.shape.cuts) colors.surface2 else colors.surface
+        val plate = when {
+            // Uma cor igual à do fundo esconderia o desenho.
+            paint == null || contrast(paint, themed) >= PAINT_CONTRAST -> themed
+            isLight(paint) -> BLACK
+            else -> WHITE
+        }
         IconStyle(
-            choice.pack, choice.tint, colors.accent, plate, corner, sizePx, choice.shape,
+            choice.pack, choice.tint || paint != null, paint ?: colors.accent, plate, corner, sizePx, choice.shape,
             // Só os packs têm desenhos soltos; sem um, a gaveta e a tela inicial usam o mesmo ícone guardado.
             onLight = when {
                 choice.pack == null -> null
@@ -215,11 +222,13 @@ private fun iconStyle(sizeDp: Int): IconStyle {
 fun PreloadIcons(keys: Collection<AppKey>, sizeDp: Int) {
     val loader = LocalIconLoader.current ?: return
     val style = iconStyle(sizeDp)
-    LaunchedEffect(loader, keys, style, LocalIconVersion.current) {
+    val painted = LocalIconColors.current
+    LaunchedEffect(loader, keys, style, painted, LocalIconVersion.current) {
         // A tela inicial vem primeiro.
         delay(PRELOAD_DELAY_MS)
         // Os do alto da lista. Mais do que cabe na memória tiraria de lá justamente eles.
-        for (key in keys.take(loader.capacity(style.sizePx))) loader.load(key, style)
+        // Os pintados são poucos, e cada um é desenhado quando aparece.
+        for (key in keys.take(loader.capacity(style.sizePx))) if (key !in painted) loader.load(key, style)
     }
 }
 
@@ -228,7 +237,7 @@ fun AppIcon(key: AppKey, sizeDp: Int) {
     key.folderId?.let { return FolderIcon(it, sizeDp) }
     val loader = LocalIconLoader.current
     val version = LocalIconVersion.current
-    val style = iconStyle(sizeDp)
+    val style = iconStyle(sizeDp, LocalIconColors.current[key])
     var icon by remember(key, style, version) { mutableStateOf(loader?.cached(key, style)) }
     if (icon == null && loader != null) {
         LaunchedEffect(key, style, version) { icon = loader.load(key, style) }

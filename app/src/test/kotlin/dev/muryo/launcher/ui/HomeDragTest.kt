@@ -311,6 +311,20 @@ class HomeDragTest {
     }
 
     @Test
+    fun arrastarUmWidgetComOsIconesJuntos() {
+        settings = settings.copy(iconSpacing = 0f)
+        showWidget()
+        val from = widget.fetchSemanticsNode().boundsInRoot
+        val to = rule.onNodeWithTag("grade-13").fetchSemanticsNode().boundsInRoot
+        // Pela beirada esquerda: ali as linhas só com ícones, mais estreitas, não têm lugar nenhum.
+        val at = Offset(from.left + 8, from.top + 8)
+        hold(at)
+        moveTo(at + to.topLeft - from.topLeft)
+        lift()
+        assertEquals(listOf<HomeEvent>(HomeEvent.MoveWidget(7, 13)), events)
+    }
+
+    @Test
     fun removerUmWidget() {
         showWidget()
         hold(center(widget))

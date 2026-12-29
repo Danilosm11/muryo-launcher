@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
@@ -64,7 +65,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.muryo.launcher.R
@@ -389,27 +389,35 @@ private fun SlotPages(
         val showLabel = home.rowLabels && height - label >= SMALLEST_ICON
         val room = minOf(height - if (showLabel) label else 0f, maxWidth.value / GRID_COLUMNS - 8)
         val iconSize = settings.drawer.iconSizeDp.coerceAtMost(room.toInt()).coerceAtLeast(1)
-        val cell = DpSize(
-            settings.spaced(iconSize + TIGHT_GAP, maxWidth.value / GRID_COLUMNS).dp,
-            settings.spaced(iconSize + TIGHT_GAP + if (showLabel) label else 0f, maxHeight.value / GRID_ROWS).dp,
+        val area = Size(maxWidth.value, maxHeight.value)
+        val tight = Size(
+            settings.spaced(iconSize + TIGHT_GAP, area.width / GRID_COLUMNS),
+            settings.spaced(iconSize + TIGHT_GAP + if (showLabel) label else 0f, area.height / GRID_ROWS),
         )
-        // Mais juntos, os lugares ficam no meio da área.
-        val left = (maxWidth - cell.width * GRID_COLUMNS) / 2
-        val above = (maxHeight - cell.height * GRID_ROWS) / 2
+        val grids = remember(area, tight, home.widgets) { List(GRID_PAGES) { PageGrid(area, tight, home.widgets.rowsOn(it)) } }
         val keys = home.visible(Slots.GRID)
         // Os lugares do widget que está no dedo voltam a receber, para dar para movê-lo só um passo.
         val lifted = drag?.item?.widget?.id
         val under = remember(home.widgets, lifted) { home.widgets.filter { it.id != lifted }.flatMapTo(HashSet()) { it.cells } }
         val installed = apps.keys
-        if (drag != null) SideEffect { drag.accepts = { home.fits(it, installed) } }
+        val density = LocalDensity.current.density
+        if (drag != null) SideEffect {
+            drag.accepts = { home.fits(it, installed) }
+            drag.landsAt = { widget, moved ->
+                val page = pager.currentPage
+                val corner = grids[widget.at / PAGE_SLOTS].place(widget.at % PAGE_SLOTS).topLeft + moved / density
+                if (bounds.contains(drag.finger)) page * PAGE_SLOTS + grids[page].nearest(corner) else null
+            }
+        }
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = count.value > 1) { page ->
+            val grid = grids[page]
             Box(Modifier.fillMaxSize()) {
                 for (at in 0 until PAGE_SLOTS) {
                     val ref = SlotRef(Slots.GRID, page * PAGE_SLOTS + at)
                     if (ref.index in under) continue
                     val app = entryAt(keys[ref.index], apps)
                     Box(
-                        Modifier.offset(left + cell.width * (at % GRID_COLUMNS), above + cell.height * (at / GRID_COLUMNS)).size(cell)
+                        Modifier.at(grid.place(at))
                             .testTag("grade-${ref.index}").dropTarget(ref, app?.key),
                         Alignment.Center,
                     ) { if (app != null) Slot(ref, GRID_SLOTS, app, iconSize, showLabel, onEvent, Modifier.fillMaxWidth(), under, target = false) }
@@ -420,8 +428,7 @@ private fun SlotPages(
                     key(widget.id) {
                         WidgetBox(
                             home, widget, installed, onEvent,
-                            Modifier.offset(left + cell.width * (at % GRID_COLUMNS), above + cell.height * (at / GRID_COLUMNS))
-                                .size(cell.width * widget.columns, cell.height * widget.rows),
+                            Modifier.at(grid.place(at, widget.columns, widget.rows)),
                         )
                     }
                 }
@@ -430,6 +437,9 @@ private fun SlotPages(
         if (count.value > 1) PageDots(pager.currentPage, count.value, Modifier.align(Alignment.BottomCenter).offset(y = 9.dp))
     }
 }
+
+/** [place] em dp. */
+private fun Modifier.at(place: Rect) = offset(place.left.dp, place.top.dp).size(place.width.dp, place.height.dp)
 
 private const val TURN_AFTER_MS = 700L
 private val EDGE = 20.dp

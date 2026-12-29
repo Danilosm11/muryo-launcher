@@ -2,7 +2,7 @@ Cansado desses launcher que necessitam premium para funções básicas e não te
 
 # Muryo Launcher
 
-Launcher para Android 14 ou mais novo, feito para responder rápido no Galaxy A16 e ser mudado à vontade:
+Launcher para Android 13 ou mais novo, feito para responder rápido no Galaxy A16 e ser mudado à vontade:
 organização da tela, temas `.ron` do COSMIC, cores e bordas, icon packs, fontes e o app que escolhe o wallpaper.
 Não usa internet.
 
@@ -17,7 +17,7 @@ Precisa do JDK 17 ou mais novo e do Android SDK.
 
 ```bash
 scripts/gera-apk.sh
-adb install -r app/build/outputs/apk/release/muryo-launcher-1.13-release.apk
+adb install -r app/build/outputs/apk/release/muryo-launcher-1.15-release.apk
 ```
 
 O script assina com a chave própria do Muryo, guardada em `~/.config/muryo-launcher/` e criada com `--nova-chave`.
@@ -67,6 +67,8 @@ Um tema é um arquivo `.ron` do COSMIC. O Muryo lê também um campo só dele, q
 - Em Configurações, Gaveta, ligue os usados por último e as letras do lado.
 - Em Configurações, Tema e bordas, "Vidro" e "Brilho" fazem o mesmo com qualquer tema.
 - Em Configurações, Ícones, escolha o tamanho, o espaço entre os ícones, o formato deles e a luz ou sombra atrás das letras.
+- Segure um app e toque em "Pintar ícone" para dar uma cor só a ele. "Tirar a cor", no mesmo lugar, desfaz.
+- Os atalhos do próprio app, como o Pix de um banco, aparecem no alto do menu dele com o fundo de outra cor.
 - Na gaveta também: solte um app em cima de outro para criar uma pasta. Ela fica no alto; a busca acha todos os apps.
 - Mais rápido: toque no + ao lado da busca, ou em "Adicionar apps" com a pasta aberta, e marque todos os apps de uma vez.
 - Para levar um app da gaveta à tela inicial, arraste até o lugar da busca. Dentro de uma pasta da gaveta, segure o app e toque em "Adicionar à tela inicial".
